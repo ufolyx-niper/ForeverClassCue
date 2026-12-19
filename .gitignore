@@ -1,0 +1,4 @@
+dist/
+AGENTS.md
+package-manifest.json
+__pycache__/

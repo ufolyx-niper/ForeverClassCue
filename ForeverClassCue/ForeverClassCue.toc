@@ -1,0 +1,39 @@
+## Interface: 16001
+## Title: Forever Class Cue
+## Notes: Next shot and cooldown cues for all three hunter specs in WoW Forever
+## Notes-zhCN: 猎人三系技能推荐、冷却与职业提醒。输入 /fcc 打开设置。
+## Author: ufolyx-niper
+## Version: 1.0.0
+## SavedVariables: ForeverClassCueAccount
+## SavedVariablesPerCharacter: ForeverClassCueCharacter, FCCHawkState, FCCProbe
+Core/GameRead.lua
+Core/Router.lua
+Core/CueCore.lua
+UI/Skin.lua
+UI/Glow.lua
+Core/Profiles.lua
+UI/Profiles.lua
+Classes/Hunter/Preset.lua
+Classes/Hunter/Cast.lua
+Classes/Hunter/Data.lua
+Classes/Hunter/Hawks.lua
+Classes/Hunter/Targets.lua
+Classes/Hunter/Engine.lua
+Classes/Hunter/Clock.lua
+Classes/Hunter/Rotation.lua
+Classes/Hunter/Spellbook.lua
+Classes/Hunter/TargetScan.lua
+Classes/Hunter/Display.lua
+Classes/Hunter/Commands.lua
+Classes/Hunter/Adapter.lua
+Classes/Hunter/Assist.lua
+Classes/Hunter/UI.lua
+Classes/Hunter/Sting.lua
+Classes/Hunter/Trueshot.lua
+Classes/Hunter/HawkBars.lua
+Classes/Hunter/Swing.lua
+Classes/Hunter/Settings.lua
+Classes/Hunter/Profile.lua
+Classes/Hunter/Options.lua
+Classes/Hunter/Mana.lua
+Classes/Hunter/Probe.lua

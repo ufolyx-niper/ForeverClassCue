@@ -1,0 +1,199 @@
+-- SPDX-License-Identifier: GPL-2.0-only
+local _,ns=...
+
+-- Each named record owns a neutral layout and per-class settings. Live state,
+-- selection, logs and uncommitted edits never alias a stored profile.
+local P={}
+ns.Profiles=P
+local names,store,adapter
+local DEFAULT="默认"
+local shared={}
+for _,k in ipairs({"x","y","jointScale","cueSpacing","mainSize","burstSize","previewFontSize",
+    "prepX","prepY","prepSize","swingX","swingY","swingWidth","swingHeight","swingFont"}) do shared[k]=true end
+local function tab(t) return type(t)=="table" and t or {} end
+local function clone(t,seen)
+    seen=seen or {}
+    if seen[t] then return {} end
+    if type(t)=="table" then seen[t]=true end
+    local copy={}
+    for k,v in pairs(tab(t)) do copy[k]=type(v)=="table" and clone(v,seen) or v end
+    return copy
+end
+local function validName(s)
+    if type(s)~="string" then return end
+    s=s:match("^%s*(.-)%s*$")
+    if #s>0 and #s<=36 and not s:find("[|%c]") then return s end
+end
+function P.List()
+    local list={}
+    for k in pairs(names or {}) do if validName(k)==k then list[#list+1]=k end end
+    table.sort(list)
+    return list
+end
+function P.Blocked()
+    return not P.current or ns.preview or ns.LayoutLockedByCombat()
+end
+
+local function snapshot(profile,d)
+    local classes=tab(profile.classes)
+    local c=tab(classes[adapter.class])
+    local mode=d.joint and "jointLayout" or "freeLayout"
+    local positions,common={},{}
+    c.values={}
+    for _,k in ipairs(adapter.keys) do
+        if d.joint and shared[k] then common[k]=d[k]
+        elseif adapter.position[k] then positions[k]=d[k]
+        else c.values[k]=d[k] end
+    end
+    if d.joint then
+        profile.layout={version=1,preset="joint",anchor="CENTER",prepAnchor="TOPLEFT",values=common}
+    end
+    c[mode]=positions
+    classes[adapter.class]=c
+    profile.classes=classes
+    return profile
+end
+
+local function restore(profile,override)
+    local c=tab(tab(profile.classes)[adapter.class])
+    local values=tab(c.values)
+    local joint=override
+    if joint==nil then joint=values.joint~=false end
+    local layout=tab(profile.layout)
+    local common=layout.version==1 and layout.anchor=="CENTER" and layout.prepAnchor=="TOPLEFT"
+        and layout.preset=="joint" and tab(layout.values) or {}
+    local positions=tab(joint and c.jointLayout or (not joint and c.freeLayout))
+    local d=adapter.fresh(joint)
+    for _,k in ipairs(adapter.keys) do
+        local from=values
+        if joint and shared[k] then from=common
+        elseif adapter.position[k] then from=positions end
+        if adapter.valid(k,from[k]) then d[k]=from[k] end
+    end
+    d.joint=joint
+    return adapter.normalize(d)
+end
+
+function P.Load(schema)
+    adapter=schema
+    local account=tab(ForeverClassCueAccount)
+    if account.version~=1 then account={version=1} end
+    names=tab(account.profiles)
+    if type(names[DEFAULT])~="table" then names[DEFAULT]={} end
+    account.profiles=names
+    ForeverClassCueAccount=account
+    store=tab(ForeverClassCueCharacter)
+    ForeverClassCueCharacter=store
+    local chosen=validName(store.selected)
+    P.current=type(names[chosen])=="table" and chosen or DEFAULT
+    store.selected=P.current
+    local d=restore(names[P.current])
+    d.probe=store.probe==true
+    return d
+end
+
+function P.Save()
+    if not P.current or not ns.started or not ns.db or ns.preview then return false end
+    snapshot(names[P.current],ns.db)
+    store.probe=ns.db.probe==true
+    return true
+end
+
+function P.Layout(joint)
+    if P.Blocked() or not P.Save() then return false end
+    local d=restore(names[P.current],joint)
+    for k in pairs(adapter.position) do ns.db[k]=d[k] end
+    ns.db.joint=joint
+    return true
+end
+
+local function activate(name,record)
+    local d=restore(record)
+    d.probe=ns.db.probe
+    names[name]=record
+    store.selected=name
+    P.current=name
+    adapter.apply(d)
+    return true,"当前方案  "..name
+end
+local function create(name,record)
+    name=validName(name)
+    if not name then return false,"请输入名称，最多 36 字节，不能含竖线或控制字符。" end
+    if names[name]~=nil then return false,"名称已存在，请换一个名称。" end
+    if #P.List()>=64 then return false,"已达 64 个方案上限。" end
+    return activate(name,record)
+end
+function P.Change(action,source,name)
+    if P.Blocked() or not P.Save() then return false,"请先脱战并结束定位或预览。" end
+    if action=="new" then return create(name,{}) end
+    if type(names[source])~="table" then return false,"请选择来源方案。" end
+    if action=="switch" then return activate(source,names[source]) end
+    if action=="copy" then return create(name,clone(names[source])) end
+    if action=="replace" and source~=P.current then
+        local record=clone(names[P.current])
+        local src=names[source]
+        record.classes[adapter.class]=clone(tab(src.classes)[adapter.class])
+        record.layout=clone(src.layout)
+        return activate(P.current,record)
+    end
+    return false,"请选择其他方案。"
+end
+
+-- Versioned, bounded flat values. No script, expression or serialized table.
+local function literal(v)
+    if type(v)=="boolean" then return v and "1" or "0" end
+    if type(v)=="number" then return string.format("%.17g",v) end
+    return v
+end
+function P.Export()
+    if P.Blocked() then return nil end
+    local out={"FCC1",adapter.class}
+    for _,key in ipairs(adapter.keys) do
+        local v=ns.db[key]
+        if not adapter.valid(key,v) then return nil,key end
+        out[#out+1]=key.."="..literal(v)
+    end
+    return table.concat(out,":")..":END"
+end
+local function parse(text)
+    if type(text)~="string" or #text>8192 then return end
+    text=text:match("^%s*(.-)%s*$")
+    local prefix="FCC1:"..adapter.class..":"
+    if text:sub(1,#prefix)~=prefix or text:sub(-4)~=":END" then return end
+    text=text:sub(1,-5)
+    local data={}
+    local i=0
+    for item in (text:sub(#prefix+1)..":"):gmatch("([^:]*):") do
+        i=i+1
+        local k,v=item:match("^([%a%d]+)=([%w+%.%-]+)$")
+        if not k or k~=adapter.keys[i] or #v>32 then return end
+        local default=ns.defaults[k]
+        if type(default)=="boolean" then
+            if v~="0" and v~="1" then return end
+            v=v=="1"
+        elseif type(default)=="number" then
+            local number=tonumber(v)
+            if not number or literal(number)~=v then return end
+            v=number
+        end
+        if not adapter.valid(k,v) then return end
+        data[k]=v
+    end
+    if i~=#adapter.keys then return end
+    local d=adapter.normalize(data)
+    for _,k in ipairs(adapter.keys) do if data[k]~=d[k] then return end end
+    return d
+end
+function P.Inspect(text)
+    if P.Blocked() then return false,"请先脱战并结束定位或预览。" end
+    local d=parse(text)
+    if not d then return false,"字符串不完整、版本或职业不符，或包含无效设置。" end
+    return true,adapter.describe(d)
+end
+function P.Import(name,text)
+    if P.Blocked() then return false,"请先脱战并结束定位或预览。" end
+    local d=parse(text)
+    if not d then return false,"导入失败，原方案未改动。" end
+    if not P.Save() then return false,"尚未完成初始化。" end
+    return create(name,snapshot({},d))
+end

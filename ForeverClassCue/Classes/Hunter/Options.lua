@@ -1,0 +1,657 @@
+-- SPDX-License-Identifier: MIT
+select(2,...).RegisterModule("HUNTER","Options",function(...)
+local _,ns=...
+local S=ns.Skin
+local C=S.C
+local rules=ns.OptionRules
+local enums,groupedFields,Combat,Refresh=rules.enums,rules.groupedFields,rules.Combat,rules.Refresh
+local labels={foodKind={either="敏捷或暴击",agi="仅敏捷",crit="仅暴击"},
+    rangeStyle={arrows="红框＋方向箭头",frame="仅红框",words="红框＋英文短词"},
+    runeFirst={demon="恶魔符文",dark="黑暗符文"},
+    spec={auto="自动识别",bm="兽王",mm="射击",sv="生存"},
+    targets={[0]="自动估算",[1]="强制单体",[3]="强制 3 个以上",[6]="强制 6 个以上"},
+    visibility={always="始终显示",target="有敌对目标时",combat="仅战斗中"},
+    markReminder={off="关闭",priority="精英与首领",all="所有敌对目标"},
+    trackingSide={right="主图标右侧",left="主图标左侧"},
+    burstDirection={right="向右展开",left="向左展开"},
+}
+enums.burstVisibility={"combat","target","always"}
+labels.burstVisibility=labels.visibility
+enums.trackVisibility={"target","combat"}
+enums.stingVisibility=enums.trackVisibility
+labels.trackVisibility={target="有敌对目标时",combat="战斗中有敌对目标时"}
+labels.stingVisibility=labels.trackVisibility
+enums.trueshotVisibility={"both","combat","rest"}
+labels.trueshotVisibility={both="战斗内外",combat="仅战斗中",rest="仅脱战时"}
+ns.optionEnums=enums
+------------------------------------------------------------------ positioning toolbar
+
+local win
+local editBar
+local snapshot
+function ns.BeginPositionEdit()
+    if snapshot then return end
+    local d=ns.db
+    snapshot={locked=d.locked,groupLayoutVersion=d.groupLayoutVersion,auxiliaryLayoutVersion=d.auxiliaryLayoutVersion}
+    for _,key in ipairs(ns.layoutKeys) do snapshot[key]=d[key] end
+end
+function ns.ClosePositionEdit()
+    if snapshot then ns.db.locked=snapshot.locked;snapshot=nil end
+end
+function ns.RollbackPosition()
+    if snapshot then
+        ns.restoreLayout=true
+        for key,v in pairs(snapshot) do ns.db[key]=v end
+        snapshot=nil
+    end
+    ns.preview=false
+end
+function ns.CancelPositionEdit()
+    if not snapshot or Combat() then return end
+    local saved=snapshot
+    if ns.EndPreview then ns.EndPreview() end
+    for key,value in pairs(saved) do ns.db[key]=value end
+    snapshot=nil
+    Refresh()
+end
+function ns.RefreshEditControls()
+    if not editBar and ns.preview then
+        editBar=S.Panel(UIParent,"ForeverClassCueEditControls","window")
+        editBar:Hide();editBar:SetSize(490,36);editBar:SetPoint("TOP",UIParent,"TOP",0,-28)
+        editBar:SetFrameStrata("FULLSCREEN_DIALOG");editBar:SetClampedToScreen(true)
+        editBar.lock=S.Button(editBar,"",160,function() ns.SetOption("locked",not ns.db.locked) end)
+        editBar.lock:SetPoint("LEFT",editBar,"LEFT",6,0)
+        editBar.done=S.Button(editBar,"完成定位",120,function() if ns.FinishPreview then ns.FinishPreview() end end)
+        editBar.done:SetPoint("LEFT",editBar.lock,"RIGHT",6,0)
+        editBar.settings=S.Button(editBar,"设置",100,function() ns.OpenOptions() end)
+        editBar.settings:SetPoint("LEFT",editBar.done,"RIGHT",6,0)
+        editBar.cancel=S.Button(editBar,"取消",78,ns.CancelPositionEdit)
+        editBar.cancel:SetPoint("LEFT",editBar.settings,"RIGHT",6,0)
+        editBar.warning=S.Text(editBar,"",480,"GameFontHighlightSmall")
+        editBar.warning:SetPoint("TOP",editBar,"BOTTOM",0,-5)
+        S.Paint(editBar.warning,C.warn)
+        ns.editControls=editBar
+    end
+    if editBar then
+        editBar:SetShown(ns.preview==true and not Combat())
+        if ns.preview and editBar.lastCue~=ns.cue then
+            editBar.lastCue=ns.cue
+            local msg=ns.LayoutAlert(ns.db,ns.cue)
+            editBar.warning:SetText(msg:find("可能重叠",1,true) and msg or "")
+        end
+        editBar.lock:SetText(ns.db.locked and "解锁位置" or "锁定位置")
+    end
+end
+local function CloseGameSettings()
+    if SettingsPanel and type(SettingsPanel.Close)=="function" and SettingsPanel:IsShown() then
+        pcall(SettingsPanel.Close,SettingsPanel,true)
+    end
+end
+function ns.StartPositioning()
+    if Combat() then return false end
+    ns.BeginPositionEdit()
+    ns.db.locked=false;ns.preview=true
+    if ns.ApplyUI then ns.ApplyUI() end
+    ns.RefreshOptions()
+    CloseGameSettings()
+    if win then win:Hide() end
+    return true
+end
+
+------------------------------------------------------------------ the window: layout helpers
+
+local WIN_W,WIN_H=760,560
+local TOP_H,NAV_W=36,140
+local PAGE_W,PAGE_H=WIN_W-NAV_W,WIN_H-TOP_H      -- the area of a page: 620 x 524
+local CW=586                                     -- width of a card
+local PX=14                                      -- distance of the cards from the left edge of the page
+local SWITCH_W=32
+local SLIDER_W,VALUE_W=190,52
+local DROP_W=200
+
+local controls={}            -- by setting key, plus the buttons and the status texts
+local refreshers={}          -- functions that make a control show the saved value; they never write
+local enableRules={}         -- { control, function returning whether it can be used now }
+local pages,navButtons={}, {}
+local currentPage=1          -- remembered for the session only
+local PAGE_TITLES={"循环","提醒","外观与位置","关于","配置方案"}
+
+-- About the width a text takes (13 pixels a Chinese character, 6.6 a Latin one), for the height of a row.
+local function textWidth(str)
+    local w=0
+    for i=1,#str do
+        local b=str:byte(i)
+        if b<128 then w=w+6.6 elseif b>=224 then w=w+13 elseif b>=192 then w=w+8 end
+    end
+    return w
+end
+local function lines(text,width) return math.max(1,math.ceil(textWidth(text or "")/width)) end
+
+-- A card: a panel with rows stacked from the top, a thin line between two shown rows. A row with a vis() function shows only
+-- while that returns true and the rest closes the gap. The position and the height of every row are kept (it.y, it.h) so that
+-- a test can check that the rows do not overlap.
+local function newCard(parent)
+    local cd={rows={},seps={}}
+    cd.frame=S.Panel(parent,nil,"card")
+    cd.frame:SetSize(CW,20)
+    function cd.add(obj,h,vis)
+        cd.rows[#cd.rows+1]={obj=obj,h=h,vis=vis}
+        return obj
+    end
+    function cd.row(h,vis)
+        local r=CreateFrame("Frame",nil,cd.frame)
+        r:SetSize(CW,h)
+        return cd.add(r,h,vis)
+    end
+    function cd.layout()
+        local y,n,any=-2,0,false
+        for _,it in ipairs(cd.rows) do
+            if it.vis==nil or it.vis() then
+                if any then
+                    n=n+1
+                    local sep=cd.seps[n]
+                    if not sep then
+                        sep=cd.frame:CreateTexture(nil,"ARTWORK")
+                        S.Colour(sep,{1,1,1},0.05)
+                        sep:SetHeight(1)
+                        cd.seps[n]=sep
+                    end
+                    sep:ClearAllPoints()
+                    sep:SetPoint("TOPLEFT",cd.frame,"TOPLEFT",12,y)
+                    sep:SetPoint("TOPRIGHT",cd.frame,"TOPRIGHT",-12,y)
+                    sep:Show()
+                end
+                it.obj:ClearAllPoints()
+                it.obj:SetPoint("TOPLEFT",cd.frame,"TOPLEFT",0,y)
+                it.obj:Show()
+                it.y=y
+                y=y-it.h
+                any=true
+            else
+                it.obj:Hide()
+                it.y=nil
+            end
+        end
+        for i=n+1,#cd.seps do cd.seps[i]:Hide() end
+        cd.h=-y+2
+        cd.frame:SetHeight(cd.h)
+    end
+    return cd
+end
+
+-- A page: a scroll area at the right of the navigation. Items are laid out top to bottom.
+local function newPage(index)
+    local pg={index=index,items={},cards={}}
+    pg.scroll=S.ScrollArea(win,PAGE_W,PAGE_H,PAGE_W-10)
+    pg.frame=pg.scroll
+    pg.content=pg.scroll.content
+    pg.frame:SetPoint("TOPLEFT",win,"TOPLEFT",NAV_W,-TOP_H)
+    pg.frame:Hide()
+    function pg.add(obj,x,h,vis,dy)
+        local it={obj=obj,x=x or PX,h=h,vis=vis,dy=dy or 0}
+        pg.items[#pg.items+1]=it
+        return it
+    end
+    -- a card, with a heading above it when title is given
+    function pg.section(title)
+        if title then
+            local t=S.Heading(pg.content,title,CW)
+            pg.add(t,PX+2,30,nil,-8)
+        end
+        local cd=newCard(pg.content)
+        cd.page=pg
+        pg.add(cd.frame,PX,0).card=cd
+        pg.cards[#pg.cards+1]=cd
+        return cd
+    end
+    -- which optional rows show now; the page is laid out again only when this changes, so a control is never re-anchored
+    -- while it is being dragged
+    function pg.signature()
+        local sig={}
+        for _,cd in ipairs(pg.cards) do
+            for _,it in ipairs(cd.rows) do if it.vis then sig[#sig+1]=it.vis() and "1" or "0" end end
+        end
+        return table.concat(sig)
+    end
+    function pg.layout()
+        pg.laidOut=pg.signature()
+        local y=-6
+        for _,it in ipairs(pg.items) do
+            if it.vis==nil or it.vis() then
+                if it.card then it.card.layout();it.h=it.card.h+14 end
+                it.obj:ClearAllPoints()
+                it.obj:SetPoint("TOPLEFT",pg.content,"TOPLEFT",it.x,y+it.dy)
+                it.obj:Show()
+                it.y=y
+                y=y-it.h
+            else
+                it.obj:Hide()
+                it.y=nil
+            end
+        end
+        pg.height=-y+10
+        pg.content:SetHeight(pg.height)
+        pg.scroll.UpdateBar()
+    end
+    return pg
+end
+
+-- Whether a control can be used now: a layout control never in combat, and when() where given.
+local function rule(ctrl,layout,when,key)
+    if not layout and not when and not groupedFields[key] then return end
+    enableRules[#enableRules+1]={ctrl,function()
+        if (layout or (ns.db.joint and groupedFields[key])) and Combat() then return false end
+        return when==nil or when()==true
+    end}
+end
+
+-- A row of a card with a text on the left and room for a control (dw wide) on the right.
+local function labelRow(cd,text,dw)
+    local lw=CW-24-dw-12
+    local h=math.max(40,14*lines(text,lw)+20)
+    local row=cd.row(h)
+    local l=S.Text(row,text,lw)
+    l:SetPoint("LEFT",row,"LEFT",12,0)
+    return row,l
+end
+
+local function addToggle(cd,key,text,layout,when)
+    local lw=CW-12-12-SWITCH_W-12
+    local h=math.max(36,14*lines(text,lw)+20)
+    local b=S.Toggle(cd.frame,text,function() return ns.db[key]==true end,function(v) ns.SetOption(key,v) end,CW,h,{labelW=lw})
+    refreshers[#refreshers+1]=b.Update
+    cd.add(b,h)
+    controls[key]=b
+    rule(b,layout,when,key)
+    return b
+end
+
+local function addSlider(cd,key,text,lo,hi,fmt,layout,when)
+    local row=labelRow(cd,text,SLIDER_W+8+VALUE_W)
+    local c=S.Slider(row,{lo=lo,hi=hi,step=1,w=SLIDER_W,valueW=VALUE_W,fmt=fmt,scroll=cd.page.scroll,
+        get=function() return ns.db[key] end,set=function(v) ns.SetOption(key,v) end})
+    c:SetPoint("RIGHT",row,"RIGHT",-12,0)
+    refreshers[#refreshers+1]=c.Update
+    controls[key]=c
+    rule(c,layout,when)
+    return c
+end
+
+local function addDropdown(cd,key,text,layout,when)
+    local row=labelRow(cd,text,DROP_W)
+    local d=S.Dropdown(row,{w=DROP_W,values=function() return enums[key] end,
+        get=function() return ns.db[key] end,set=function(v) ns.SetOption(key,v) end,
+        show=function(v) return labels[key][v] or tostring(v) end})
+    d:SetPoint("RIGHT",row,"RIGHT",-12,0)
+    refreshers[#refreshers+1]=d.Update
+    controls[key]=d
+    rule(d,layout,when,key)
+    return d
+end
+
+-- A whole number typed by hand. Enter or leaving the box saves it; text that is not a valid value puts the saved one back.
+local function addNumber(cd,key,text,when)
+    local row=labelRow(cd,text,120)
+    local f
+    f=S.Input(row,120,24,"",nil,function(typed)
+        local n=tonumber(typed)
+        if n then ns.SetOption(key,n) end
+        ns.RefreshOptions()
+    end,function() f.eb:SetText(tostring(ns.db[key])) end)
+    f:SetPoint("RIGHT",row,"RIGHT",-12,0)
+    refreshers[#refreshers+1]=function() f.SetValue(tostring(ns.db[key])) end
+    controls[key]=f
+    rule(f,false,when)
+    return f
+end
+
+-- A line of text in the card (grey unless a font is given). minLines keeps room for a text that changes.
+local function addNote(cd,text,vis,font,minLines)
+    local lw=CW-24
+    local row=cd.row(14*math.max(minLines or 1,lines(text,lw))+16,vis)
+    local l=S.Text(row,text,lw,font or "GameFontDisableSmall")
+    l:SetPoint("LEFT",row,"LEFT",12,0)
+    return l,row
+end
+
+------------------------------------------------------------------ the pages
+
+local function stingStatusText()
+    return ns.stingConflict and "旧 Serpent Sting Hint 正在运行：内置监控已暂停，请停用旧插件并 /reload。"
+        or ns.stingUnsupported and "当前客户端原生减益接口不可用，毒蛇监控已停用；常规循环不受影响。"
+        or ns.stingInitialized and not ns.stingEstimatorReady and "可显示已有钉刺，但健康曲线接口不可用，无法估算补钉刺提醒。"
+        or ns.glowUnavailable and "原生发光模板不可用：普通图标照常提醒，条件不变。"
+        or "灰色转圈表示已有您的钉刺。是否提醒补放取决于存活时间或开怪血量。"
+end
+
+local function buildRotation(pg)
+    local cd=pg.section()
+    addToggle(cd,"enabled","启用所有提示（不控制诊断记录）")
+    addDropdown(cd,"visibility","主技能和射程提示显示条件")
+    addDropdown(cd,"spec","专精")
+    addDropdown(cd,"targets","目标数量")
+    addNote(cd,"自动估算无法判断敌人间距。按键设置中可绑定「切换临时单体锁定」，或输入 /fcc toggle。再次切换恢复原模式。")
+    addToggle(cd,"mmSniper","允许提示狙击")
+    addToggle(cd,"aoeVolley","多目标时提示乱射")
+    addNote(cd,"关闭时主图标不提示乱射，由您自行判断何时施放。")
+    addToggle(cd,"rangeAlert","主图标射程警告")
+    addDropdown(cd,"rangeStyle","射程警告样式",false,function() return ns.db.rangeAlert end)
+    addToggle(cd,"rangeSound","战斗中射程异常持续一秒时提示音",false,function() return ns.db.rangeAlert end)
+    addNote(cd,"上箭头或 IN 提示靠近，下箭头或 OUT 提示后退。上下双箭头或 RANGE 表示需要调整距离，方向未确认。")
+    addToggle(cd,"cueLabels","显示技能名")
+    addToggle(cd,"previewNumbers","显示等待秒数")
+    cd=pg.section()
+    addNote(cd,"彩色图标表示下一次出手施放的技能，图标上的遮罩表示还需等待。灰色图标带倒数，表示当前没有技能转好，显示的是最快转好的一个。",nil,"GameFontHighlightSmall")
+end
+
+local function buildReminders(pg)
+    local cd=pg.section("团本战斗")
+    addToggle(cd,"airCombat","缺少风之优雅时显示图标（含小怪）")
+    addToggle(cd,"airGlow","风之优雅图标发光",true,function() return ns.db.airCombat end)
+    addSlider(cd,"airSize","风之优雅图标大小",20,80,"%d px",true,function() return ns.db.airCombat end)
+    addNote(cd,"团内有在线且存活的萨满时检查。图标表示未受益，可能是走出范围或没有放图腾。")
+    cd=pg.section("开怪准备")
+    addToggle(cd,"prepPanel","脱战时用图标显示缺项")
+    addSlider(cd,"prepSize","准备图标大小",20,52,"%d px",true,function() return ns.db.prepPanel end)
+    addNote(cd,"红框为饰品，金框为消耗品，蓝框为团队增益。鼠标悬停可查看名称。")
+    addToggle(cd,"prepCheck","就位确认时在本地聊天栏提醒")
+    addNote(cd,"输入 /fcc buffs 手动检查。统一布局中，准备栏可独立拖动，风之优雅跟随主技能。独立布局中两者共用位置。")
+    addToggle(cd,"checkCarrot","下马后检查棍子上的胡萝卜")
+    addToggle(cd,"checkEmpty","检查空饰品栏")
+    addToggle(cd,"checkMongoose","猫鼬药剂")
+    addToggle(cd,"checkFood","食物增益")
+    addDropdown(cd,"foodKind","食物类型",false,function() return ns.db.checkFood end)
+    addToggle(cd,"checkMight","魂能之击")
+    addToggle(cd,"checkFlask","精炼智慧合剂")
+    addToggle(cd,"checkOil","主手法力之油")
+    addToggle(cd,"checkScorp","蝎粉（厚甲蝎之击）")
+    addToggle(cd,"checkAir","脱战检查风之优雅")
+    addToggle(cd,"checkWild","野性印记或野性赐福")
+    addToggle(cd,"checkKings","王者祝福")
+    addToggle(cd,"checkPack","兽群领袖")
+    addNote(cd,"王者祝福和兽群领袖仅在本团脱战时获得过才检查。无法确认的项目可用 /fcc buffs 查看。")
+    cd=pg.section("爆发")
+    addToggle(cd,"cooldowns","显示爆发提醒")
+    local function burstOn() return ns.db.cooldowns end
+    addDropdown(cd,"burstVisibility","爆发显示条件",false,burstOn)
+    addNote(cd,"默认仅在战斗中显示。需要开怪前提示时，可选择「有敌对目标时」或「始终显示」。")
+    local burstText={berserking="狂暴",rapid="急速射击",wrath="狂野怒火"}
+    for _,spell in ipairs(ns.burstOrder) do
+        addToggle(cd,ns.burstOption[spell],burstText[spell],false,function()
+            return ns.db.cooldowns==true and ns.known~=nil and ns.known[spell]~=nil
+        end)
+    end
+    addToggle(cd,"burstGlow","就绪时发光",false,burstOn)
+
+    cd=pg.section("猎人印记")
+    local markOn=function() return ns.db.markReminder~="off" end
+    addDropdown(cd,"markReminder","提醒范围")
+    addToggle(cd,"markOut","本人和目标均脱战时提醒",false,markOn)
+    addToggle(cd,"markInCombat","本人或目标在战斗中时提醒",false,markOn)
+    addSlider(cd,"markLead","印记到期前提醒，0 为关闭",0,15,"%d 秒",false,markOn)
+    addToggle(cd,"markOnce","已上印记后，本场战斗切换目标不再提醒",false,markOn)
+    addToggle(cd,"markGlow","缺失且可施放时发光",false,markOn)
+    addNote(cd,"缺失与将到期分开显示。只有能直接读取剩余时间时才提示将到期，不发光。战斗状态不明时按战斗处理。")
+
+    cd=pg.section("毒蛇钉刺")
+    addToggle(cd,"stingEnabled","显示毒蛇钉刺")
+    local function stingOn() return ns.db.stingEnabled end
+    addDropdown(cd,"stingVisibility","钉刺显示条件",false,stingOn)
+    addToggle(cd,"stingIdle","无需补钉刺时保留灰色图标",false,stingOn)
+    addToggle(cd,"stingGlow","需要补钉刺时发光",false,stingOn)
+    addSlider(cd,"stingRefreshTime","预计存活时间下限，秒",1,60,"%d 秒",false,stingOn)
+    addToggle(cd,"stingOpening","无法估算存活时间时参考开怪血量",false,stingOn)
+    addNumber(cd,"stingOpeningHealth","开怪血量下限",function() return ns.db.stingEnabled and ns.db.stingOpening==true end)
+    addToggle(cd,"stingSkipElementals","跳过元素生物",false,stingOn)
+    controls.stingStatus=addNote(cd,stingStatusText(),nil,nil,2)
+    refreshers[#refreshers+1]=function() controls.stingStatus:SetText(stingStatusText()) end
+
+    cd=pg.section("雄鹰计时条")
+    local hawkOn=function() return ns.db.hawkBars==true end
+    addToggle(cd,"hawkBars","显示雄鹰计时条")
+    addSlider(cd,"hawkWidth","长度",80,400,"%d px",true,hawkOn)
+    addSlider(cd,"hawkHeight","粗细",3,40,"%d px",true,hawkOn)
+    addSlider(cd,"hawkFont","文字大小",8,24,"%d px",true,hawkOn)
+    addNote(cd,"每只雄鹰一条，显示剩余秒数，最多两条。没有雄鹰时隐藏。")
+
+    cd=pg.section("自动射击计时条")
+    local swingOn=function() return ns.db.swingBar==true end
+    addToggle(cd,"swingBar","显示自动射击计时条")
+    addToggle(cd,"swingCombat","仅在战斗中显示自动射击条",false,swingOn)
+    addNote(cd,"关闭此项可在进入战斗前看到第一发的停步提示。提示音仍只在战斗中播放。")
+    addToggle(cd,"swingText","显示文字",false,swingOn)
+    addToggle(cd,"swingStill","停步提示",false,swingOn)
+    addToggle(cd,"swingSound","移动延误平射时播放一次提示音",false,function() return swingOn() and ns.db.swingStill end)
+    addSlider(cd,"swingWidth","长度",80,400,"%d px",true,swingOn)
+    addSlider(cd,"swingHeight","粗细",3,40,"%d px",true,swingOn)
+    addSlider(cd,"swingFont","文字大小",8,24,"%d px",true,swingOn)
+    addNote(cd,"灰蓝色可以移动，黄色需要站定，红色表示移动中无法射出，灰色表示射击未按时射出。白线为停步位置。开始自动射击后显示。")
+    addNote(cd,"统一布局中雄鹰条跟随主技能，自动射击条可单独定位。粗细小于文字时，文字显示在条的下方。")
+
+    cd=pg.section("团本补蓝")
+    local runeOn=function() return ns.db.manaRune==true end
+    addToggle(cd,"manaPotion","特效法力药水")
+    addToggle(cd,"manaRune","恶魔符文或黑暗符文")
+    addDropdown(cd,"runeFirst","两种符文都有时优先",false,runeOn)
+    addSlider(cd,"runeHealth","符文最低生命值比例",70,100,"%d%%",false,runeOn)
+    addNote(cd,"仅在团本首领战中提醒。")
+
+    cd=pg.section("强化追踪")
+    addToggle(cd,"trackingReminder","提示当前目标所需的追踪")
+
+    addDropdown(cd,"trackVisibility","追踪显示条件",false,function() return ns.db.trackingReminder end)
+    cd=pg.section("强击光环")
+    addToggle(cd,"trueshotReminder","缺少强击光环时提醒")
+    local function auraOn() return ns.db.trueshotReminder end
+    addDropdown(cd,"trueshotVisibility","强击光环显示条件",false,auraOn)
+    addToggle(cd,"trueshotGlow","缺少强击光环时发光",true,auraOn)
+    addNote(cd,"已学习时生效，脱战休息时不提醒。统一布局中随主技能定位，独立布局中可单独拖动。")
+end
+
+local function buildLook(pg)
+    local cd=pg.section()
+    local row=cd.row(44)
+    local function layoutButton(name,text,w,fn,after)
+        local b=S.Button(row,text,w,fn)
+        if after then b:SetPoint("LEFT",after,"RIGHT",8,0) else b:SetPoint("LEFT",row,"LEFT",12,0) end
+        controls[name]=b
+        rule(b,true,name=="arrange" and function() return not ns.db.joint end or nil)
+        return b
+    end
+    local b=layoutButton("position","解锁并定位",110,function() ns.StartPositioning() end)
+    b=layoutButton("preview","预览提示",110,function()
+        if ns.TogglePreview then ns.TogglePreview() end
+        ns.RefreshOptions()
+    end,b)
+    b=layoutButton("arrange","爆发栏移至主图标下方",190,function() ns.ArrangeSmallIcons() end,b)
+    layoutButton("layoutReset","重置布局",110,function() ns.ResetLayout() end,b)
+    refreshers[#refreshers+1]=function() controls.preview:SetText(ns.preview and "结束预览" or "预览提示") end
+    controls.layoutStatus=addNote(cd,"战斗中无法调整布局或改变统一布局的槽位。",Combat,"GameFontHighlightSmall")
+    S.Paint(controls.layoutStatus,C.warn)
+    addToggle(cd,"locked","锁定位置",true)
+    addToggle(cd,"joint","使用团本统一布局",true)
+    addNote(cd,"统一布局中，拖动主技能调整职业提示组，准备栏和自动射击条可单独拖动。重置仅影响当前方案的生效布局，共用此方案的角色也会同步。")
+    local function joint() return ns.db.joint end
+    local hint=addNote(cd,"",joint,"GameFontHighlightSmall",3)
+    refreshers[#refreshers+1]=function() hint:SetText(ns.LayoutAlert(ns.db,ns.cue)) end
+    addSlider(cd,"jointScale","统一布局缩放",70,140,"%d%%",true,joint)
+    addSlider(cd,"cueSpacing","统一布局间距",4,12,"%d",true,joint)
+
+    cd=pg.section()
+    addSlider(cd,"mainSize","主图标大小",24,160,"%d px",true)
+    addSlider(cd,"previewFontSize","等待数字字号",10,48,"%d px",true,function() return ns.db.previewNumbers end)
+    addSlider(cd,"burstSize","爆发图标大小",12,96,"%d px",true,function() return ns.db.cooldowns end)
+    addSlider(cd,"burstSpacing","爆发栏间距",0,40,"%d px",true,function() return not ns.db.joint and ns.db.cooldowns end)
+    addDropdown(cd,"burstDirection","爆发栏展开方向",true,function() return not ns.db.joint end)
+    addSlider(cd,"stingSize","钉刺大小（统一布局同步印记）",16,128,"%d px",true,function() return ns.db.stingEnabled or (ns.db.joint and ns.db.markReminder~="off") end)
+    addSlider(cd,"trueshotSize","强击光环图标大小",16,128,"%d px",true,function() return ns.db.trueshotReminder end)
+    addSlider(cd,"manaSize","补蓝图标大小",24,72,"%d px",true,function() return ns.db.manaPotion or ns.db.manaRune end)
+    addSlider(cd,"manaGap","补蓝图标与主图标间距",0,80,"%d px",true,function() return not ns.db.joint and (ns.db.manaPotion or ns.db.manaRune) end)
+    addSlider(cd,"trackingSize","追踪图标大小",16,64,"%d px",true,function() return ns.db.trackingReminder end)
+    addDropdown(cd,"trackingSide","追踪图标位置",true,function() return not ns.db.joint and ns.db.trackingReminder end)
+    addNote(cd,"雄鹰和自动射击计时条的长度、粗细、文字大小在「提醒」页调整。")
+end
+
+local function buildAbout(pg)
+    local cd=pg.section()
+    controls.version=addNote(cd,"版本 "..tostring(ns.version),nil,"GameFontHighlightSmall")
+    addNote(cd,"/fcc 打开设置 · /fcc status 查看当前判断。全部重置会影响共享此方案的角色，保留个人诊断开关。")
+
+    cd=pg.section("已知局限")
+    addNote(cd,"印记：副本内无法区分目标，切回原目标也不提醒。被标记的目标提前死亡后，本场战斗中其余目标在施放印记后 2 分钟内仍不提醒。")
+    addNote(cd,"公共冷却或读条期间图标保持不变。可以出手而尚未施放时，只有优先级更高的技能结束冷却才会替换它。")
+    addNote(cd,"自动射击计时条，对目标数量自动估算、主图标公共冷却显示和毒蛇钉刺补放规则的调整，以及「没弹药」和「射击不可用」两种文字提示、特效法力药水提醒和生存专精尚未在游戏内实测。")
+
+    cd=pg.section()
+    addNote(cd,"诊断记录独立于提示开关。新安装默认关闭，排查问题时可开启。")
+    addToggle(cd,"probe","记录数据可读性、主图标变化、出手顺序、自动射击间隔、雄鹰栏位变化和目标分类，不保存名字")
+
+    cd=pg.section()
+    local row=cd.row(44)
+    controls.reset=S.Button(row,"全部恢复默认",170,function()
+        if Combat() then return end
+        if ns.resetArmed then ns.ResetAll() else ns.resetArmed=true;ns.RefreshOptions() end
+    end)
+    controls.reset:SetPoint("LEFT",row,"LEFT",12,0)
+    rule(controls.reset,true)
+    refreshers[#refreshers+1]=function() controls.reset:SetText(ns.resetArmed and "确认恢复全部默认" or "全部恢复默认") end
+end
+
+------------------------------------------------------------------ the window
+
+local function showPage(index,keepArmed)
+    if not pages[index] then index=1 end
+    S.CloseDropdowns()
+    if not keepArmed then ns.resetArmed=false end
+    currentPage=index
+    for i,pg in ipairs(pages) do
+        if i==index then
+            pg.frame:Show()
+            pg.scroll:SetVerticalScroll(0)
+            pg.scroll.UpdateBar()
+        else
+            pg.frame:Hide()
+        end
+        navButtons[i]:SetSelected(i==index)
+    end
+    ns.RefreshOptions()
+end
+
+local function build()
+    win=S.Panel(UIParent,"ForeverClassCueOptionsWindow","window")
+    win:Hide()
+    win:SetSize(WIN_W,WIN_H)
+    win:SetPoint("CENTER")
+    win:SetFrameStrata("DIALOG")
+    win:SetClampedToScreen(true)
+    win:EnableMouse(true);win:SetMovable(true)
+    win:SetScript("OnShow",function() ns.resetArmed=false end)
+    win:SetScript("OnHide",function()
+        S.CloseDropdowns()
+        ns.resetArmed=false
+    end)
+    if UISpecialFrames then
+        local have=false
+        for _,n in ipairs(UISpecialFrames) do if n=="ForeverClassCueOptionsWindow" then have=true end end
+        if not have then UISpecialFrames[#UISpecialFrames+1]="ForeverClassCueOptionsWindow" end
+    end
+
+    -- left column of the navigation, top bar; the title area moves the window
+    local nav=win:CreateTexture(nil,"BORDER")
+    S.Colour(nav,C.nav)
+    nav:SetPoint("TOPLEFT",win,"TOPLEFT",1,-TOP_H)
+    nav:SetPoint("BOTTOMLEFT",win,"BOTTOMLEFT",1,1)
+    nav:SetWidth(NAV_W-1)
+    local line=win:CreateTexture(nil,"ARTWORK")
+    S.Colour(line,{1,1,1},0.07)
+    line:SetPoint("TOPLEFT",win,"TOPLEFT",1,-TOP_H)
+    line:SetPoint("TOPRIGHT",win,"TOPRIGHT",-1,-TOP_H)
+    line:SetHeight(1)
+    local top=CreateFrame("Frame",nil,win)
+    top:SetPoint("TOPLEFT",win,"TOPLEFT",0,0)
+    top:SetPoint("TOPRIGHT",win,"TOPRIGHT",-40,0)
+    top:SetHeight(TOP_H)
+    top:EnableMouse(true);top:RegisterForDrag("LeftButton")
+    top:SetScript("OnDragStart",function() win:StartMoving() end)
+    top:SetScript("OnDragStop",function()
+        win:StopMovingOrSizing()
+        -- the position is for the session: the client must not keep it in its layout cache
+        if win.SetUserPlaced then pcall(win.SetUserPlaced,win,false) end
+    end)
+    local title=S.Text(top,"Forever Class Cue",nil,"GameFontNormal")
+    title:SetPoint("LEFT",top,"LEFT",16,0)
+    S.Paint(title,C.text)
+    local version=S.Text(top,tostring(ns.version),nil,"GameFontDisableSmall")
+    version:SetPoint("LEFT",title,"RIGHT",10,-1)
+    local close=S.CloseButton(win,function() win:Hide() end)
+    close:SetPoint("TOPRIGHT",win,"TOPRIGHT",-4,-2)
+    win.top,win.title,win.version,win.close=top,title,version,close
+
+    local builders={buildRotation,buildReminders,buildLook,buildAbout,function(pg) ns.BuildProfiles(pg,addNote,refreshers) end}
+    for i,builder in ipairs(builders) do
+        local pg=newPage(i)
+        pages[i]=pg
+        builder(pg)
+        local b=S.NavButton(win,PAGE_TITLES[i],NAV_W-16,32,function() showPage(i) end)
+        b:SetPoint("TOPLEFT",win,"TOPLEFT",8,-TOP_H-12-(i-1)*36)
+        navButtons[i]=b
+    end
+    for _,pg in ipairs(pages) do pg.layout() end
+
+    ns.optionsWindow=win
+    ns.fallbackOptions=win
+    ns.optionControls=controls
+    ns.optionsView={pages=pages,nav=navButtons,showPage=showPage,size={WIN_W,WIN_H},
+        page=function() return currentPage end}
+end
+
+-- Makes the window show the saved settings. It only reads: the controls are painted, nothing is written.
+function ns.RefreshOptions()
+    if not win or not ns.db then return end
+    if ns.resetArmed and currentPage~=4 and win:IsShown() then
+        showPage(4,true)      -- armed from outside (/fcc reset): the confirm button must be in view
+        return
+    end
+    for i=1,#refreshers do refreshers[i]() end
+    for i=1,#enableRules do
+        local r=enableRules[i]
+        S.SetEnabled(r[1],r[2]())
+    end
+    for _,pg in ipairs(pages) do if pg.laidOut~=pg.signature() then pg.layout() end end
+end
+S.afterChange=function() ns.RefreshOptions() end     -- also puts a control back when its change was refused
+
+function ns.OpenOptions()
+    if Combat() then return false end
+    if not ns.db then return false end
+    if not win then build() end
+    win:SetScale(math.min(1,(UIParent:GetWidth()-24)/WIN_W,(UIParent:GetHeight()-24)/WIN_H))
+    win:Show();win:Raise()
+    showPage(currentPage)
+    return true
+end
+
+------------------------------------------------------------------ entry in the game's settings list
+
+function ns.InitOptions()
+    local panel=CreateFrame("Frame",nil,UIParent);panel:Hide()
+    local t=panel:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
+    t:SetPoint("TOPLEFT",16,-16);t:SetText("Forever Class Cue  "..tostring(ns.version))
+    local d=panel:CreateFontString(nil,"OVERLAY","GameFontHighlight")
+    d:SetPoint("TOPLEFT",16,-44);d:SetText("设置在独立窗口中调整，也可输入 /fcc 打开。")
+    panel.open=S.Button(panel,"打开设置",160,function()
+        if Combat() then return end
+        CloseGameSettings()
+        ns.OpenOptions()
+    end)
+    panel.open:SetPoint("TOPLEFT",16,-72)
+    ns.optionsLauncher=panel
+    local ok=pcall(function()
+        local category=Settings.RegisterCanvasLayoutCategory(panel,"Forever Class Cue")
+        Settings.RegisterAddOnCategory(category);ns.optionsCategory=category:GetID()
+    end)
+    if not ok then ns.optionsCategory=nil end
+    panel:Hide() -- registration is not a request to open configuration at login
+end
+
+end)

@@ -1,0 +1,53 @@
+Forever Class Cue 1.0.0 is derived from HunterCue Forever 2.8.0 by ufolyx-niper and is licensed under GPL-2.0-only. Changed 2026-12-19 to add class routing, a shared layout and separate saved settings, with new identifiers and a new installation directory. Original notices follow.
+https://github.com/ufolyx-niper/HunterCueForever/releases/tag/v2.8.0
+
+HunterCue Forever is distributed as a combined work under GPL-2.0-only.
+Complete editable Lua source accompanies the installation ZIP. No warranty.
+The original HunterCue MIT modules retain their MIT notices and permission;
+see LICENSE-HunterCue-MIT. Copyright (c) 2026 ufolyx-niper.
+
+Sting.lua was adapted from SerpentStingHint 0.1.4 (GPL-2.0-only),
+https://github.com/ufolyx-niper/SerpentStingHint/tree/v0.1.4
+Changed 2026-11-22 by ufolyx-niper: unified HunterCue settings, isolated module
+lifecycle, native cooldown sweep instead of text, plain icons instead of borders,
+shared persistent editing controls, independent coordinates and duplicate guard.
+
+Changed 2026-11-26: integrated target-scoped retry pacing for missing-Sting reminders.
+
+Native aura clipping derives from EverAuras (GPL version 2), Hackblarvest:
+https://github.com/Hackblarvest/EverAuras/tree/014c64f6116362f7a9e1da9e450367f42616a937
+ForeverEngineAura.lua. GPL text is supplied in LICENSE.
+
+Health-curve projection derives from Last Breath Forever (MIT):
+https://github.com/KesaObscura/LastBreathForever/tree/c86f41c93865867d3519acb6ee845f9d0ab7cd88
+Copyright (c) 2026 KesaObscura. Full notice: LICENSE-LastBreathForever.
+
+Native AuraContainer usage was also researched in Musca Auras (GPL version 2):
+https://github.com/dldvlpr-addons-wow/Musca-Auras/tree/b7109e439f77033ca4cefb0b8cc17b94c3b04095
+
+Blizzard API reference only (no Blizzard source copied into this package):
+https://github.com/Gethe/wow-ui-source/tree/forever
+CustomAuraButtonSharedMixin:SetDurationCooldown delegates duration drawing to
+the native engine. The addon does not decode protected aura or health values.
+
+1.6.0: Glow.lua calls the client-provided ActionButtonSpellAlertTemplate and its
+ProcLoop animation on addon-owned frames. No Blizzard source/assets or glow
+libraries are redistributed. Native API reference:
+https://github.com/Gethe/wow-ui-source/tree/forever/Interface/AddOns/Blizzard_ActionBar/Shared
+Grouping behavior was researched in WeakAuras DynamicGroup; no code copied:
+https://github.com/WeakAuras/WeakAuras2/blob/main/WeakAuras/RegionTypes/DynamicGroup.lua
+Sting.lua changed 2026-11-23 by ufolyx-niper to attach the effect only to existing
+qualified refresh highlights, pad their native mask and avoid opening animation restarts.
+
+1.7.0: Hawks.lua and the guarded Totem adapter are original MIT-noticed code.
+HawkTimer 2.5.0 by Efron was inspected as a behavioral reference (slot events,
+arrival timing and cast-time fallback). No HawkTimer source/assets are copied
+or redistributed and HawkTimer is not a runtime dependency.
+2.0.0: HawkTimer 2.8.0 was inspected the same way for inferring arrivals and
+departures from slot changes. The code in Hawks.lua and HawkBars.lua is original.
+Rotation reference only, no simulation source redistributed:
+https://github.com/wowsims/forever/blob/5bb3c7237b5ddb832b63d5a63fc9817455062b92/ui/specs/hunter/dps/apls/turret.apl.siml
+https://github.com/wowsims/forever/blob/master/ui/specs/hunter/dps/apls/turret_hawk.apl.siml
+https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/TotemDocumentation.lua
+
+Behavioral reference: EllesmereUI Aura Buff Reminders (Forever hunter tracking). Independent native-widget implementation; no source or assets imported.

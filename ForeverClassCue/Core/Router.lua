@@ -1,0 +1,54 @@
+-- SPDX-License-Identifier: GPL-2.0-only
+local _,ns=...
+
+-- One TOC. Only the active class constructs frames or subscribes to events.
+local addon=...
+local registry={}
+function ns.RegisterModule(token,name,init)
+    local modules=registry[token] or {}
+    registry[token]=modules
+    assert(not modules[name],name)
+    modules[name]=true
+    modules[#modules+1]=init
+end
+
+function ns.Prepare()
+    if ns.prepared then return ns.active end
+    local _,token=ns.ReadAPI.Pair(UnitClass,"player")
+    local ok,_,_,_,build=pcall(GetBuildInfo)
+    build=ns.Clean(build)
+    ns.prepared=true
+    local chosen=ok and type(build)=="number" and build>=16000 and build<20000 and registry[token]
+    registry={}
+    if not chosen then return end
+    for _,init in ipairs(chosen) do init(addon,ns) end
+    ns.active=token
+    return token
+end
+
+BINDING_HEADER_FCCASSIST="Forever Class Cue"
+BINDING_NAME_FCCTOGGLESINGLE="切换临时单体锁定"
+function ForeverClassCue_ToggleSingle()
+    if ns.started and ns.ToggleSingle then ns.ToggleSingle() end
+end
+local boot=CreateFrame("Frame")
+ns.events=boot
+boot:RegisterEvent("PLAYER_LOGIN")
+boot:SetScript("OnEvent",function(self,event)
+    if event~="PLAYER_LOGIN" or ns.launched then return end
+    ns.launched=true
+    local ok,started=pcall(function()
+        return ns.Prepare() and ns.StartClass and ns.StartClass()
+    end)
+    if not ok then
+        ns.lastError=true
+        print("Forever Class Cue 加载失败，请重载界面。")
+        return
+    end
+    ns.started=started==true
+end)
+SLASH_FOREVERCLASSCUE1="/fcc"
+SlashCmdList.FOREVERCLASSCUE=function(message)
+    if ns.started and ns.Command then ns.Command(message)
+    else print("Forever Class Cue 首版 仅支持猎人。") end
+end
