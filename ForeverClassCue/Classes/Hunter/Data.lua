@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 select(2,...).RegisterModule("HUNTER","Data",function(...)
 local _, ns = ...
-ns.version = "1.1.0"
+ns.version = "1.1.1"
 -- Rank order is explicit. Spell IDs are facts checked against WoWSims Forever
 -- 00fecd9c spell_data_auto_gen.go; never sort by ID or localized rank text.
 ns.spells = {
@@ -25,9 +25,27 @@ ns.burstOrder={"berserking","rapid","wrath"}
 ns.reminderOrder={"berserking","rapid","wrath","mark"}
 ns.burstOption={berserking="burstRacial",rapid="burstRapid",wrath="burstWrath"}
 ns.futureKeys={"hawk","arcane","aimed","sniper","multi","volley"}
-ns.family = {hawk={"hawk","arcane"}, arcane={"hawk","arcane"},
-    aimed={"aimed","multi"}, multi={"aimed","multi"},
-    immolation={"immolation","explosive"}, explosive={"immolation","explosive"}}
+-- Rows: casting key, base seconds (false = unknown), direct timers.
+-- Forever 16001. Set 2101 (5pc, spell 1301252) modifies these sources.
+local shots={"aimed","multi","strider"}
+ns.cooldowns=ns.SharedCooldown(ns.spells,{
+    {"aimed",6,shots,modifier="wildstalker",evidence="field + category 2"},
+    {"multi",6,shots,modifier="wildstalker",evidence="field + category 2"},
+    {"strider",8,shots,modifier="wildstalker",evidence="1317257 category 2 estimate"},
+    {"arcane",6,{"arcane","hawk"},modifier={arcane="improvedArcane"},evidence="field"},
+    {"hawk",6,{"hawk","arcane"},evidence="field"},
+    {"immolation",false,{"immolation","explosive"},evidence="shared traps"},
+    {"explosive",false,{"explosive","immolation"},evidence="shared traps"},
+    {"sniperTwo",15,{"sniperTwo"},evidence="1310785 separate from 1310786"},
+},{sniper={[1310785]="sniperTwo"}})
+ns.family=ns.cooldowns.family
+ns.castTime.sniperTwo=true
+-- The ordinary timer is rank 3. Unverified rank 1 stays on the selected
+-- timer. A manual rank 2 must not restart the rank 3 timer (or vice versa).
+function ns.TimerKey(key,id)
+    if key=="sniper" and id==1310687 then id=ns.known.sniper end
+    return ns.cooldowns.key(key,id)
+end
 ns.defaults = {rangeAlert=true,rangeStyle="arrows",rangeSound=false,swingSound=false,prepCheck=true,
     prepPanel=true,airCombat=true,airGlow=true,prepX=-245,prepY=-70,airSize=40,prepSize=34,
     checkCarrot=true,checkEmpty=true,checkOil=true,checkFlask=true,checkScorp=false,

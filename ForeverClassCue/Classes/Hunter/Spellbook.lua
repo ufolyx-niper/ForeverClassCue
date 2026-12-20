@@ -8,7 +8,8 @@ local function CommitSpells(known,ids,uncertain,readable)
     for key,id in pairs(known) do if ns.known[key]~=id then mapChanged=true end end
     for key,id in pairs(ns.known) do if known[key]~=id then mapChanged=true end end
     ns.known=known;ns.ids=ids;ns.unknownSpells=uncertain;ns.scanDegraded=not readable
-    if mapChanged or ns.talentSwitchPending then ns.ResetTracking() end
+    if mapChanged or ns.hardSwitchPending then ns.ResetTracking() end
+    ns.hardSwitchPending=nil
     ns.talentSwitchPending=nil;ns.scanCandidate=nil
     if next(known) and not known.hawk and not uncertain.hawk then ns.ResetHawks(0) end
 end
@@ -30,6 +31,7 @@ end
 local function CombatScan(now,reset,retry)
     ns.scanPending=true
     if reset then
+        ns.hardSwitchPending=nil
         ns.known={};ns.ids={};ns.scanCandidate=nil;ns.talentSwitchPending=nil
         ns.ResetTracking(true)
     end
@@ -63,18 +65,11 @@ function ns.ScanSpells(switch,hardSwitch,retry)
     local now=Now()
     if ns.enteringCombat or Call(InCombatLockdown)~=false then CombatScan(now,hardSwitch,retry);return end
     ns.retryBook=nil
+    if hardSwitch then ns.hardSwitchPending=true end
     if switch and not ns.talentSwitchPending then ns.talentSwitchPending=true;ns.scanTries=0;if ns.ClearRotation then ns.ClearRotation() end end
-    local known,ids,uncertain={},{},{};local readable=true
-    for key,ranks in pairs(ns.spells) do
-        local learned={}
-        for _,id in ipairs(ranks) do
-            local yes=Learned(id)
-            if type(yes)~="boolean" then readable=false;uncertain[key]=true end
-            if yes==true then learned[id]=true end
-        end
-        local id=ns.SelectRank(ranks,learned)
-        if id then known[key]=id;ids[id]=key end
-    end
+    ns.pointSpec=ns.ReadTree()
+    local known,ids,uncertain=ns.CueCore.confirmed(ns.spells,Learned)
+    local readable=not next(uncertain)
     if not next(known) then
         -- A transient empty spellbook cannot prove a talent was unlearned.
         readable=false;for key in pairs(ns.spells) do uncertain[key]=true end
@@ -82,7 +77,7 @@ function ns.ScanSpells(switch,hardSwitch,retry)
     ns.scanCandidate={known=known,ids=ids,uncertain=uncertain}
     local changed=false
     for key,id in pairs(known) do if ns.known[key]~=id then changed=true end end
-    for key in pairs(ns.known) do if not known[key] and not uncertain[key] then changed=true end end
+    for key in pairs(ns.known) do if not known[key] and (not uncertain[key] or next(known)) then changed=true end end
     ns.scanTries=(ns.scanTries or 0)+1
     ns.scanPending=not readable;ns.scanComplete=readable and next(known)~=nil
     if not readable and next(ns.known) and (changed or ns.talentSwitchPending) and ns.scanTries<3 then
@@ -98,12 +93,12 @@ function ns.ScanSpells(switch,hardSwitch,retry)
 end
 function ns.Profile()
     if ns.db.spec~="auto" then return ns.db.spec end
+    if ns.pointSpec then return ns.pointSpec end
     if ns.known.wrath then return "bm" end
-    if ns.known.strider then return "sv" end
     if ns.known.sniper then return "mm" end
-    local u=ns.unknownSpells or {}
-    if u.wrath or u.strider or u.sniper then return "generic" end
-    return "bm"
+    -- A 21-point kick may be a secondary talent. Use a basic route
+    -- without sufficient evidence of the primary tree.
+    return "generic"
 end
 
 end)

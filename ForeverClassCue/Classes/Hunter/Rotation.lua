@@ -27,7 +27,7 @@ end
 function ns.RotationOrder(s)
     local list=GroupOrder(s) or {}
     local function Add(...) for _,k in ipairs({...}) do list[#list+1]=k end end
-    if s.spec=="bm" then
+    if s.spec=="bm" or s.basicHawk then
         if s.hawkPhase==2 then Add("arcane","hawk","aimed") else Add("hawk","arcane","aimed") end
     elseif s.spec=="mm" then
         Add("arcane","aimed")
@@ -42,12 +42,12 @@ end
 -- range: Hawk has none, so it takes the place.
 local function Cadence(s,k)
     if k=="hawk" then
-        if s.spec~="bm" then return false end
+        if s.spec~="bm" and not s.basicHawk then return false end
         if s.hawkUnknown then return false end
         local arcane=s.spells.arcane
         if s.hawkPhase==2 and (arcane or s.arcaneUnknown) and not (arcane and arcane.range==false) then return false end
     elseif k=="arcane" then
-        if s.spec=="bm" then
+        if s.spec=="bm" or s.basicHawk then
             if s.hawkUnknown or (s.spells.hawk and s.hawkPhase~=2) then return false end
         elseif s.spec=="generic" and (s.spells.hawk or s.hawkUnknown) then return false end
     elseif k=="sniper" then

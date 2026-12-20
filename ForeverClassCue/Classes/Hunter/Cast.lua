@@ -14,6 +14,7 @@ local function CastInfo(now)
     local key=spellID and ns.byID[spellID]
     if type(name)=="string" and started and ends and started<=ends and started/1000<=now
         and ends/1000>now and ends/1000-now<=6 and key and ns.castTime[key] then
+        if ns.TimerKey(key,spellID)~=ns.TimerKey(key,ns.known[key]) then key="otherRank" end
         return name,true,key,ends/1000-now,started/1000,castID
     end
     return name,true,nil,nil,nil,nil,key

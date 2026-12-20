@@ -1,40 +1,25 @@
 -- SPDX-License-Identifier: MIT
 select(2,...).RegisterModule("HUNTER","Clock",function(...)
--- The player's own clock. In combat this client protects every cooldown read,
--- so the rotation times cooldowns from the player's own casts instead.
+-- Fallback clock for cooldowns the client cannot disclose.
 -- Pure logic: fed by events, never calls the game.
 local _,ns=...
 local GCD=1.5
 -- Seconds between a cast being accepted and its success event, for spells
 -- that have no cast bar. Multi-Shot needs a short stand before it fires.
 local LAG={multi=0.45}
--- Cooldown put on `member` by casting `key`. Field-measured for this client.
-local BASE={arcane={arcane=6,hawk=6},hawk={hawk=6,arcane=6},aimed={aimed=6,multi=6},multi={multi=6,aimed=6}}
 local c
 function ns.ClockReset()
     local keep=c or {}
-    c={gcdEnd=0,gcdStart=0,fuzzyUntil=0,ends={},starts={},last={},learned={},base=keep.base or {},arcaneCut=keep.arcaneCut}
+    c={gcdEnd=0,gcdStart=0,fuzzyUntil=0,ends={},starts={},last={},base=keep.base or {},modifiers=keep.modifiers or {}}
     ns.clock=c
 end
 ns.ClockReset()
--- Talent or spec changed: forget what was observed under the old one.
-function ns.ClockConfig(arcaneCut)
-    if c.arcaneCut~=arcaneCut then c.arcaneCut=arcaneCut;c.learned={} end
-end
+function ns.ClockConfig(arcaneCut) c.modifiers.improvedArcane=arcaneCut end
+function ns.ClockEquipment(five) c.modifiers.wildstalker=five and 1 or 0 end
 function ns.ClockBase(key,seconds) c.base[key]=seconds end
-local function Configured(key,member)
-    local row=BASE[key]
-    if row then
-        local d=row[member]
-        if d and key=="arcane" and member=="arcane" and c.arcaneCut then d=d-c.arcaneCut end
-        return d
-    end
-    if key==member then return c.base[key] end
-end
 function ns.ClockDuration(key,member)
-    local d=Configured(key,member)
-    if d and key==member and c.learned[key] then return c.learned[key] end
-    return d
+    if ns.family[key] then return ns.cooldowns.duration(key,member,c.modifiers) end
+    if key==member then return c.base[key] end
 end
 -- The game reports "cooling down" for a spell the clock holds ready, with no
 -- global cooldown known. The usual cause is a spell this addon does not time
@@ -113,7 +98,10 @@ end
 local function Revert(now)
     local p=c.provisional;c.provisional=nil
     if not p then return end
-    for member,previous in pairs(p.previous) do c.ends[member]=previous or nil end
+    for member,previous in pairs(p.previous) do
+        c.ends[member]=previous or nil
+        c.set[member]=p.previousSet[member]
+    end
     c.starts[p.key]=nil
     -- Back to the global cooldown that was running before the press.
     if c.gcdStart==p.start then c.gcdEnd=p.gcdEnd;c.gcdStart=p.gcdStart end
@@ -134,13 +122,14 @@ function ns.ClockSent(key,now,members,guid)
     if not LAG[key] or c.provisional or now<c.gcdEnd-0.4 then return false end
     local start=math.max(now,c.gcdEnd)
     c.set=c.set or {}
-    local previous={}
-    for _,member in ipairs(members or {key}) do
+    local previous,previousSet={},{}
+    for _,member in ipairs(ns.family[key] or members or {key}) do
+        previousSet[member]=c.set[member]
         previous[member]=c.ends[member] or false
         local d=ns.ClockDuration(key,member)
         if d then c.ends[member]=start+LAG[key]+d;c.set[member]=start end
     end
-    c.provisional={key=key,requests={{guid=guid,at=now}},start=start,previous=previous,gcdEnd=c.gcdEnd,gcdStart=c.gcdStart}
+    c.provisional={key=key,requests={{guid=guid,at=now}},start=start,previous=previous,previousSet=previousSet,gcdEnd=c.gcdEnd,gcdStart=c.gcdStart}
     c.starts[key]=start
     c.gcdEnd=start+GCD;c.gcdStart=start
     return true
@@ -208,21 +197,23 @@ function ns.ClockInterrupt(key,now)
     if started==c.gcdStart and c.gcdEnd>now then c.gcdEnd=now end
     c.fuzzyUntil=math.max(c.fuzzyUntil,now+0.3)
 end
+-- Switching pages cancels requests, not cooldowns already paid.
+function ns.ClockSwitch(now)
+    Revert(now)
+    c.starts={};c.modifiers.improvedArcane=nil;c.contra=nil;c.contraGCD=nil;c.other=nil
+end
 function ns.ClockCast(key,now,members)
+    if c.provisional and c.provisional.key~=key then
+        for _,member in ipairs(ns.family[key] or members or {key}) do
+            if c.provisional.previous[member]~=nil then Revert(now);break end
+        end
+    end
     local started=c.starts[key];c.starts[key]=nil
     if c.provisional and c.provisional.key==key then c.provisional=nil end
     if not (started and now-started<=6) then started=now-(LAG[key] or 0) end
     if started+GCD>c.gcdEnd then c.gcdEnd=started+GCD;c.gcdStart=started end
-    -- Seen only from above: a real cooldown is never longer than the gap
-    -- between two casts. Bounded by the configured value, never chained.
-    local previous,configured=c.last[key],Configured(key,key)
-    if previous and configured then
-        local gap=now-previous
-        -- Field 2026-12-14: learning a shorter cooldown from observed gaps taught 3.06 s
-        -- for a 4.5 s spell. Durations come from talents and base values only.
-    end
     c.last[key]=now;c.set=c.set or {}
-    for _,member in ipairs(members or {key}) do
+    for _,member in ipairs(ns.family[key] or members or {key}) do
         c.set[member]=now
         local d=ns.ClockDuration(key,member)
         if d then c.ends[member]=now+d;c.unknown=c.unknown or {};c.unknown[member]=nil
@@ -242,19 +233,11 @@ function ns.ClockLeft(key,now)
 end
 -- A readable fact overrides the clock.
 function ns.ClockCorrect(key,now,left)
-    if c.unknown then c.unknown[key]=nil end
-    -- Read as finished while the clock still counts: the real cooldown is
-    -- shorter than configured. Same bounded correction as in ClockCast.
-    local previous,configured=c.last[key],Configured(key,key)
     -- Right after a cast the game may still report the old "finished".
     -- That goes for every spell the cast put on cooldown, not only the one cast.
     local set=c.set and c.set[key]
     if not left and set and now-set<0.5 then return end
-    if not left and previous and configured and (c.ends[key] or 0)>now then
-        local gap=now-previous
-        -- Field 2026-12-14: learning a shorter cooldown from observed gaps taught 3.06 s
-        -- for a 4.5 s spell. Durations come from talents and base values only.
-    end
+    if c.unknown then c.unknown[key]=nil end
     c.ends[key]=left and left>0 and now+left or nil
 end
 

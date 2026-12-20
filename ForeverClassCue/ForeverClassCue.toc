@@ -3,12 +3,13 @@
 ## Notes: Next shot and cooldown cues for all three hunter specs in WoW Forever
 ## Notes-zhCN: 猎人三系技能推荐、冷却与职业提醒。输入 /fcc 打开设置。
 ## Author: ufolyx-niper
-## Version: 1.1.0
+## Version: 1.1.1
 ## SavedVariables: ForeverClassCueAccount
 ## SavedVariablesPerCharacter: ForeverClassCueCharacter, FCCHawkState, FCCProbe
 Core/GameRead.lua
 Core/Router.lua
 Core/CueCore.lua
+Core/SharedCooldown.lua
 UI/Skin.lua
 UI/Glow.lua
 Core/Layout.lua
