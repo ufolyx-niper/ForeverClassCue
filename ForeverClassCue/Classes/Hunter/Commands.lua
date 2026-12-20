@@ -34,6 +34,7 @@ function ns.Command(message)
         if ns.OpenOptions then ns.OpenOptions() end;return
     elseif cmd=="toggle" then ForeverClassCue_ToggleSingle();return
     elseif cmd=="buffs" then ns.CheckPrep(true);return
+    elseif cmd=="diag" then Say(ns.SniperCommand(arg));return
     elseif cmd=="probe" then
         if ns.ProbeReport then for _,line in ipairs(ns.ProbeReport()) do Say(line) end end
         return
@@ -106,6 +107,7 @@ function ns.Command(message)
         return
     else
         Say("/fcc 打开设置；/fcc spec auto|bm|mm|sv · targets auto|1|3|6|next · volley on|off · burst on|off")
+        Say("/fcc diag start|status|mark|stop|clear · 狙击诊断")
         Say("/fcc toggle 切换单体锁定 · /fcc buffs 检查团本增益")
         Say("/fcc show|hide|lock|reset|status|probe · pos x y · /fcc help 查看命令")
         return

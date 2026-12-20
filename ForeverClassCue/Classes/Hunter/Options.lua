@@ -538,6 +538,20 @@ local function buildAbout(pg)
     controls.version=addNote(cd,"版本 "..tostring(ns.version),nil,"GameFontHighlightSmall")
     addNote(cd,"/fcc 打开设置 · /fcc status 查看当前判断。全部重置会影响共享此方案的角色，保留个人诊断开关。")
 
+    cd=pg.section("狙击诊断")
+    addNote(cd,"猎人脱战后开始。记录两级狙击、法力、读条和免耗，最多 30 分钟。重载或退出后自动停止并保留记录。")
+    local actions=cd.row(42)
+    local function active() return ns.SniperRecording and ns.SniperRecording() end
+    controls.diagRecord=S.Button(actions,"开始记录",146,function()
+        ns.Command(active() and "diag stop" or "diag start")
+    end)
+    controls.diagRecord:SetPoint("LEFT",actions,"LEFT",12,0)
+    controls.diagStatus=S.Button(actions,"查看记录状态",146,function() ns.Command("diag status") end)
+    controls.diagStatus:SetPoint("LEFT",controls.diagRecord,"RIGHT",12,0)
+    controls.diagMark=S.Button(actions,"添加时间标记",146,function() ns.Command("diag mark") end)
+    controls.diagMark:SetPoint("LEFT",controls.diagStatus,"RIGHT",12,0)
+    refreshers[#refreshers+1]=function() controls.diagRecord:SetText(active() and "停止记录" or "开始记录") end
+
     cd=pg.section("已知局限")
     addNote(cd,"印记：副本内无法区分目标，切回原目标也不提醒。被标记的目标提前死亡后，本场战斗中其余目标在施放印记后 2 分钟内仍不提醒。")
     addNote(cd,"公共冷却或读条期间图标保持不变。可以出手而尚未施放时，只有优先级更高的技能结束冷却才会替换它。")
