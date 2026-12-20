@@ -318,8 +318,15 @@ function ns.InitPrep()
         if p then
             local mx=(ns.db.prepSize*3+10)*p.q
             local my=(ns.db.prepSize+2)*p.q -- half of both rows including the gap
-            local left=math.max(mx+12*p.k,math.min(w-mx-12*p.k,ns.db.prepX*p.k))
-            local top=math.max(my+12*p.k,math.min(h-my-12*p.k,ns.db.prepY*p.k+my/2))
+            -- The default follows the centred design canvas; manual drags
+            -- and explicit imports keep actual top-left screen insets.
+            local x,y=ns.db.prepX*p.k,ns.db.prepY*p.k
+            if ns.db.prepAuto then
+                x=x+(w-1920*p.k)/2
+                y=y+(h-1080*p.k)/2
+            end
+            local left=math.max(mx+12*p.k,math.min(w-mx-12*p.k,x))
+            local top=math.max(my+12*p.k,math.min(h-my-12*p.k,y+my/2))
             frame:ClearAllPoints()
             frame:SetPoint("CENTER",UIParent,"TOPLEFT",left/p.q,-top/p.q)
             return
@@ -406,6 +413,7 @@ function ns.InitPrep()
                     x=(x+UIParent:GetWidth()/2)/p.k
                     y=(UIParent:GetHeight()/2-y-(ns.db.prepSize+2)*p.q/2)/p.k
                 end
+                ns.db.prepAuto=false
                 ns.db.prepX=math.max(-4000,math.min(4000,x))
                 ns.db.prepY=math.max(-4000,math.min(4000,y))
             end

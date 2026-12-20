@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 select(2,...).RegisterModule("HUNTER","Data",function(...)
 local _, ns = ...
-ns.version = "1.0.0"
+ns.version = "1.0.1"
 -- Rank order is explicit. Spell IDs are facts checked against WoWSims Forever
 -- 00fecd9c spell_data_auto_gen.go; never sort by ID or localized rank text.
 ns.spells = {
@@ -201,13 +201,13 @@ function ns.SelectJoint(d,on)
             d.beforeJoint.auxiliaryLayoutVersion=d.auxiliaryLayoutVersion
         end
         for k,v in pairs(preset) do d[k]=v end
-        d.joint=true
+        d.joint=true;d.prepAuto=true
     elseif d.joint then
         local restored=ns.Settings(d.beforeJoint or {})
         for _,k in ipairs(ns.layoutKeys) do d[k]=restored[k] end
         d.groupLayoutVersion=restored.groupLayoutVersion
         d.auxiliaryLayoutVersion=restored.auxiliaryLayoutVersion
-        d.joint=false;d.beforeJoint=nil
+        d.joint=false;d.prepAuto=false;d.beforeJoint=nil
     end
 end
 ns.trueshotRanks={1299346,1299348,19506,20905,20906}

@@ -29,14 +29,24 @@ ns.optionEnums=enums
 local win
 local editBar
 local snapshot
-function ns.BeginPositionEdit()
-    if snapshot then return end
+function ns.BeginPositionEdit(previewOnly)
+    if ns.positioning then return end
     local d=ns.db
-    snapshot={locked=d.locked,groupLayoutVersion=d.groupLayoutVersion,auxiliaryLayoutVersion=d.auxiliaryLayoutVersion}
+    -- Preview only borrows the lock. A later unlock starts the actual
+    -- position transaction from the dimensions the player just chose.
+    snapshot=snapshot or {locked=d.locked}
+    if previewOnly then return end
+    snapshot.prepAuto=d.prepAuto==true
+    snapshot.groupLayoutVersion=d.groupLayoutVersion
+    snapshot.auxiliaryLayoutVersion=d.auxiliaryLayoutVersion
     for _,key in ipairs(ns.layoutKeys) do snapshot[key]=d[key] end
 end
-function ns.ClosePositionEdit()
-    if snapshot then ns.db.locked=snapshot.locked;snapshot=nil end
+function ns.CommitPositionEdit()
+    if not snapshot or not ns.positioning or Combat() then return false end
+    ns.db.locked=true
+    snapshot=nil
+    ns.positioning=nil
+    return true
 end
 function ns.RollbackPosition()
     if snapshot then
@@ -45,27 +55,28 @@ function ns.RollbackPosition()
         snapshot=nil
     end
     ns.preview=false
+    ns.positioning=nil
 end
 function ns.CancelPositionEdit()
     if not snapshot or Combat() then return end
-    local saved=snapshot
-    if ns.EndPreview then ns.EndPreview() end
-    for key,value in pairs(saved) do ns.db[key]=value end
-    snapshot=nil
+    ns.EndPreview()
+    ns.restoreLayout=nil
     Refresh()
 end
 function ns.RefreshEditControls()
     if not editBar and ns.preview then
         editBar=S.Panel(UIParent,"ForeverClassCueEditControls","window")
-        editBar:Hide();editBar:SetSize(490,36);editBar:SetPoint("TOP",UIParent,"TOP",0,-28)
+        editBar:Hide();editBar:SetSize(374,36);editBar:SetPoint("TOP",UIParent,"TOP",0,-28)
         editBar:SetFrameStrata("FULLSCREEN_DIALOG");editBar:SetClampedToScreen(true)
-        editBar.lock=S.Button(editBar,"",160,function() ns.SetOption("locked",not ns.db.locked) end)
-        editBar.lock:SetPoint("LEFT",editBar,"LEFT",6,0)
-        editBar.done=S.Button(editBar,"完成定位",120,function() if ns.FinishPreview then ns.FinishPreview() end end)
-        editBar.done:SetPoint("LEFT",editBar.lock,"RIGHT",6,0)
-        editBar.settings=S.Button(editBar,"设置",100,function() ns.OpenOptions() end)
+        editBar.done=S.Button(editBar,"保存并锁定",140,function()
+            if ns.positioning then ns.FinishPreview() else ns.StartPositioning() end
+        end)
+        editBar.done:SetPoint("LEFT",editBar,"LEFT",6,0)
+        editBar.settings=S.Button(editBar,"返回设置",112,function()
+            if ns.OpenOptions() then ns.optionsView.showPage(3) end
+        end)
         editBar.settings:SetPoint("LEFT",editBar.done,"RIGHT",6,0)
-        editBar.cancel=S.Button(editBar,"取消",78,ns.CancelPositionEdit)
+        editBar.cancel=S.Button(editBar,"取消",98,ns.CancelPositionEdit)
         editBar.cancel:SetPoint("LEFT",editBar.settings,"RIGHT",6,0)
         editBar.warning=S.Text(editBar,"",480,"GameFontHighlightSmall")
         editBar.warning:SetPoint("TOP",editBar,"BOTTOM",0,-5)
@@ -79,7 +90,8 @@ function ns.RefreshEditControls()
             local msg=ns.LayoutAlert(ns.db,ns.cue)
             editBar.warning:SetText(msg:find("可能重叠",1,true) and msg or "")
         end
-        editBar.lock:SetText(ns.db.locked and "解锁位置" or "锁定位置")
+        editBar.done:SetText(ns.positioning and "保存并锁定" or "解锁并定位")
+        editBar.cancel:SetText(ns.positioning and "取消" or "结束预览")
     end
 end
 local function CloseGameSettings()
@@ -90,7 +102,7 @@ end
 function ns.StartPositioning()
     if Combat() then return false end
     ns.BeginPositionEdit()
-    ns.db.locked=false;ns.preview=true
+    ns.positioning=true;ns.db.locked=false;ns.preview=true
     if ns.ApplyUI then ns.ApplyUI() end
     ns.RefreshOptions()
     CloseGameSettings()
@@ -455,7 +467,12 @@ local function buildLook(pg)
         local b=S.Button(row,text,w,fn)
         if after then b:SetPoint("LEFT",after,"RIGHT",8,0) else b:SetPoint("LEFT",row,"LEFT",12,0) end
         controls[name]=b
-        rule(b,true,name=="arrange" and function() return not ns.db.joint end or nil)
+        rule(b,true,function()
+            if name=="arrange" then return not ns.db.joint end
+            if name=="layoutReset" then return not ns.preview end
+            if name=="preview" then return not ns.positioning end
+            return true
+        end)
         return b
     end
     local b=layoutButton("position","解锁并定位",110,function() ns.StartPositioning() end)
@@ -465,12 +482,16 @@ local function buildLook(pg)
     end,b)
     b=layoutButton("arrange","爆发栏移至主图标下方",190,function() ns.ArrangeSmallIcons() end,b)
     layoutButton("layoutReset","重置布局",110,function() ns.ResetLayout() end,b)
-    refreshers[#refreshers+1]=function() controls.preview:SetText(ns.preview and "结束预览" or "预览提示") end
+    refreshers[#refreshers+1]=function()
+        controls.position:SetText(ns.positioning and "继续定位" or "解锁并定位")
+        controls.preview:SetText(ns.positioning and "定位中" or ns.preview and "结束预览" or "预览提示")
+    end
     controls.layoutStatus=addNote(cd,"战斗中无法调整布局或改变统一布局的槽位。",Combat,"GameFontHighlightSmall")
     S.Paint(controls.layoutStatus,C.warn)
-    addToggle(cd,"locked","锁定位置",true)
-    addToggle(cd,"joint","使用团本统一布局",true)
-    addNote(cd,"统一布局中，拖动主技能调整职业提示组，准备栏和自动射击条可单独拖动。重置仅影响当前方案的生效布局，共用此方案的角色也会同步。")
+    local function notEditing() return not ns.preview end
+    addToggle(cd,"locked","锁定位置",true,notEditing)
+    addToggle(cd,"joint","使用团本统一布局",true,notEditing)
+    addNote(cd,"定位时拖动主技能、准备栏或自动射击条，点击「保存并锁定」确认。「返回设置」可继续调整。重置影响共用此方案的角色。")
     local function joint() return ns.db.joint end
     local hint=addNote(cd,"",joint,"GameFontHighlightSmall",3)
     refreshers[#refreshers+1]=function() hint:SetText(ns.LayoutAlert(ns.db,ns.cue)) end

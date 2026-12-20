@@ -18,6 +18,7 @@ end
 local function fresh(joint)
     local d=normalize(ns.defaults)
     if joint then for k,v in pairs(ns.HunterPreset) do d[k]=v end end
+    d.prepAuto=joint
     d.joint=joint
     return d
 end

@@ -412,8 +412,9 @@ local function AbortDrag()
     if ns.groupDragging then group:StopMovingOrSizing();group:SetUserPlaced(false);ns.groupDragging=false;ns.ApplyUI() end
 end
 function ns.EndPreview()
-    ns.preview=false;AbortDrag()
-    if ns.ClosePositionEdit then ns.ClosePositionEdit() end
+    -- The first caller may be a secondary event frame. No implicit commit.
+    if ns.RollbackPosition then ns.RollbackPosition() else ns.preview=false end
+    AbortDrag()
     if ns.StopStingDrag then ns.StopStingDrag(false) end
     if ns.StopPrepDrag then ns.StopPrepDrag(false) end
     if ns.StopTrueshotDrag then ns.StopTrueshotDrag(false) end
@@ -422,6 +423,9 @@ function ns.EndPreview()
     Render()
 end
 function ns.FinishPreview()
+    if not ns.preview then return false end
+    if ns.LayoutLockedByCombat() then ns.EndPreview();return false end
+    if not ns.positioning then ns.CancelPositionEdit();return false end
     if ns.dragging then root:GetScript("OnDragStop")(root) end
     if ns.groupDragging then group:GetScript("OnDragStop")(group) end
     if ns.StopStingDrag then ns.StopStingDrag(true) end
@@ -429,12 +433,21 @@ function ns.FinishPreview()
     if ns.StopTrueshotDrag then ns.StopTrueshotDrag(true) end
     if ns.StopHawkDrag then ns.StopHawkDrag(true) end
     if ns.StopSwingDrag then ns.StopSwingDrag(true) end
+    if not ns.CommitPositionEdit() then ns.EndPreview();return false end
     ns.EndPreview()
+    if ns.Profiles.current then ns.Profiles.Save() end
     if ns.RefreshOptions then ns.RefreshOptions() end
+    return true
 end
 function ns.TogglePreview()
     if ns.LayoutLockedByCombat() then ns.EndPreview();return false end
-    if ns.preview then ns.EndPreview() else if ns.BeginPositionEdit then ns.BeginPositionEdit() end;ns.preview=true;Render() end;return true
+    if ns.positioning then return false end
+    if ns.preview then ns.CancelPositionEdit()
+    else
+        ns.BeginPositionEdit(true)
+        ns.db.locked=true;ns.preview=true;Render()
+    end
+    return true
 end
 local function OpenSettings() ns.Command("config") end
 function ns.CreateUI()

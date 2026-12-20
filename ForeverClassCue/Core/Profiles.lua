@@ -46,7 +46,8 @@ local function snapshot(profile,d)
         else c.values[k]=d[k] end
     end
     if d.joint then
-        profile.layout={version=1,preset="joint",anchor="CENTER",prepAnchor="TOPLEFT",values=common}
+        profile.layout={version=1,preset="joint",anchor="CENTER",prepAnchor="TOPLEFT",
+            prepRevision=2,prepAuto=d.prepAuto==true,values=common}
     end
     c[mode]=positions
     classes[adapter.class]=c
@@ -70,8 +71,22 @@ local function restore(profile,override)
         elseif adapter.position[k] then from=positions end
         if adapter.valid(k,from[k]) then d[k]=from[k] end
     end
+    -- Only an unversioned 1.0.0 pair can represent the old default.
+    -- Imports pass through snapshot first, with explicit absolute insets.
+    local auto=false
+    if joint then
+        local hasX,hasY=adapter.valid("prepX",common.prepX),adapter.valid("prepY",common.prepY)
+        local original=layout.prepRevision==nil and common.prepX==130 and common.prepY==255
+        auto=original or (not hasX and not hasY) or (layout.prepRevision==2 and layout.prepAuto==true)
+        if original then
+            local defaults=adapter.fresh(true)
+            d.prepX,d.prepY=defaults.prepX,defaults.prepY
+        end
+    end
     d.joint=joint
-    return adapter.normalize(d)
+    local result=adapter.normalize(d)
+    result.prepAuto=auto
+    return result
 end
 
 function P.Load(schema)
@@ -103,6 +118,7 @@ function P.Layout(joint)
     if P.Blocked() or not P.Save() then return false end
     local d=restore(names[P.current],joint)
     for k in pairs(adapter.position) do ns.db[k]=d[k] end
+    ns.db.prepAuto=d.prepAuto
     ns.db.joint=joint
     return true
 end

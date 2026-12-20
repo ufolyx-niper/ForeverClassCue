@@ -110,6 +110,7 @@ function ns.SetOption(key,value)
     if (key=="burstX" or key=="burstY") and ns.db.groupLayoutVersion~=1 then
         ns.db.burstX,ns.db.burstY=ns.GroupOrigin(ns.db,ns.known or {});ns.db.groupLayoutVersion=1
     end
+    if key=="prepX" or key=="prepY" then ns.db.prepAuto=false end
     if key=="joint" then
         if ns.preview then return false end
         if ns.db.joint~=value then
@@ -130,6 +131,7 @@ function ns.ResetLayout()
         if ns.preview then return false end
         local d=ns.DefaultProfile(ns.db.joint)
         for _,key in ipairs(ns.layoutKeys) do ns.db[key]=d[key] end
+        ns.db.prepAuto=d.prepAuto
         ns.resetArmed=false;Refresh();return true
     end
     if ns.db.joint then ns.SelectJoint(ns.db,true);ns.resetArmed=false;Refresh();return true end

@@ -51,6 +51,7 @@ function ns.Command(message)
     elseif cmd=="hide" then ns.db.enabled=false
     elseif cmd=="lock" then
         if ns.LayoutLockedByCombat() then Say("请脱战后调整布局。");return end
+        if ns.preview then Say("请先结束预览或定位。");return end
         ns.db.locked=not ns.db.locked
     elseif cmd=="reset" then
         if ns.LayoutLockedByCombat() then Say("请脱战后重置。");return end
