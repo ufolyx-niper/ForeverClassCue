@@ -4,10 +4,12 @@ local _,ns=...
 local api=ns.ReadAPI
 local Call,Now,SpellAPI=api.Call,api.Now,api.SpellAPI
 function ns.SpellName(key)
+    if key=="sniperTwo" then return "二级狙击" end
     local id=ns.known[key] or (ns.spells[key] and ns.spells[key][1])
     return (id and SpellAPI("GetSpellName",id)) or key or "等待"
 end
 function ns.SpellIcon(key)
+    if key=="sniperTwo" then return SpellAPI("GetSpellTexture",ns.fillID) or SpellAPI("GetSpellTexture",1310786) or 134400 end
     local id=ns.known[key] or (ns.spells[key] and ns.spells[key][1])
     return (id and SpellAPI("GetSpellTexture",id)) or 134400
 end

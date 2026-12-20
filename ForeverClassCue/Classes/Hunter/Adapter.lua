@@ -324,6 +324,10 @@ local function FenceProvisional(key)
 end
 function ns.Sent(unit,targetName,guid,id)
     unit=ns.Clean(unit);targetName=ns.Clean(targetName);guid=ns.Clean(guid);id=ns.Clean(id)
+    if unit=="player" and type(id)=="number" then
+        local k=ns.byID[id]
+        if k and k~="auto" then ns.fillPendingUntil=Now()+.6 end
+    end
     if unit~="player" or type(guid)~="string" or type(id)~="number" then return end
     local key=ns.byID[id]
     if key and key~="auto" and not ns.burstOption[key] then
@@ -389,7 +393,8 @@ function ns.Succeeded(unit,guid,id)
         -- A provisional press was already counted as the action when it was sent.
         if not provisional then ns.actionSerial=(ns.actionSerial or 0)+1 end
         ns.lastActionAt=now
-        ns.lastActionKey=(key~="mark" and key~="sting") and key or nil -- Independent monitors never occupy the spent main icon.
+        ns.lastActionKey=(key~="mark" and key~="sting") and key or nil
+        if key=="sniper" and timer~=ns.TimerKey(key,ns.known[key]) then ns.lastActionKey="otherRank" end
     end
     if key=="hawk" or key=="arcane" then
         if ns.hawkState then ns.HawkTracker.Success(ns.hawkState,key,now);ns.hawks=ns.hawkState.records;ns.SaveHawks() end
@@ -836,6 +841,10 @@ function ns.Snapshot(observeSting,periodic)
     s.sting,s.stingEstimated,s.stingRemaining=stingActive,stingEstimated,stingRemaining
     s.markPending=ns.attempts.mark~=nil and now-ns.attempts.mark.at<2
     s.stingQuietReason=ns.StingQuietReason(now)
+    if db.fillMode~="off" and db.mmSniper and s.spec=="mm" and ns.known.sniper==1310786 then
+        local ok,candidate,why=pcall(ns.ReadFiller,s,feigning,Cost)
+        if ok then s.filler=candidate;s.fillReason=why else s.fillReason="读取二级状态失败" end
+    end
     return s
 end
 local events=CreateFrame("Frame")
@@ -981,6 +990,8 @@ events:SetScript("OnUpdate",function(_,elapsed)
         if ns.retryBook and Now()>=ns.retryBook then ns.ScanSpells(nil,nil,true)
         elseif ns.nextScan and Now()>=ns.nextScan and not locked then ns.ScanSpells() end
         local s=ns.Snapshot(true,true);local out=ns.Rotate(s)
+        ns.fillStatus=out.key=="sniperTwo" and "建议二级" or
+            (s.fillReason or (s.filler and "空档过短或主技能优先") or "检查射击专精、三级狙击及开关")
         -- Turn grey into colour on time instead of at the next 0.1 s tick.
         if out.grey and out.remaining and out.remaining>0 then nextShotCheck=s.now+out.remaining end
         ns.UpdateUI(s,out,true)

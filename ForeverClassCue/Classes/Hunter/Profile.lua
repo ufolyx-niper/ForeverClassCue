@@ -9,6 +9,10 @@ local keys,position={},{}
 for _,key in ipairs(ns.layoutKeys) do position[key]=true end
 for k in pairs(ns.defaults) do if version[k]==nil and k~="probe" then keys[#keys+1]=k end end
 table.sort(keys)
+-- Keep the exact 1.0/1.1 wire order, including in edited FCC2 layouts.
+local extra,base={},{}
+for _,k in ipairs(ns.fillKeys) do extra[k]=true end
+for _,k in ipairs(keys) do if not extra[k] then base[#base+1]=k end end
 local function normalize(input)
     local raw={}
     for _,k in ipairs(keys) do raw[k]=input[k] end
@@ -52,7 +56,7 @@ local function describe(d)
         " · 主图标 "..d.mainSize.." · "..(d.enabled and "提示开启" or "提示关闭")
 end
 function ns.LoadProfile()
-    return P.Load({class="HUNTER",keys=keys,position=position,valid=valid,normalize=normalize,
+    return P.Load({class="HUNTER",keys=keys,base=base,extension=ns.fillKeys,position=position,valid=valid,normalize=normalize,
         fresh=fresh,apply=apply,describe=describe})
 end
 function ns.DefaultProfile(joint) return fresh(joint) end

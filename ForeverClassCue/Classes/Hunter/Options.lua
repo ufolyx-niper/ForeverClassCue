@@ -5,7 +5,7 @@ local S=ns.Skin
 local C=S.C
 local rules=ns.OptionRules
 local enums,groupedFields,Combat,Refresh=rules.enums,rules.groupedFields,rules.Combat,rules.Refresh
-local labels={foodKind={either="敏捷或暴击",agi="仅敏捷",crit="仅暴击"},
+local labels={fillMode={smart="智能",safe="保守",off="关闭"},foodKind={either="敏捷或暴击",agi="仅敏捷",crit="仅暴击"},
     rangeStyle={arrows="红框＋方向箭头",frame="仅红框",words="红框＋英文短词"},
     runeFirst={demon="恶魔符文",dark="黑暗符文"},
     spec={auto="自动识别",bm="兽王",mm="射击",sv="生存"},
@@ -289,10 +289,13 @@ local function addToggle(cd,key,text,layout,when)
     return b
 end
 
-local function addSlider(cd,key,text,lo,hi,fmt,layout,when)
+local function addSlider(cd,key,text,lo,hi,fmt,layout,when,scale,step)
+    scale=scale or 1
     local row=labelRow(cd,text,SLIDER_W+8+VALUE_W)
-    local c=S.Slider(row,{lo=lo,hi=hi,step=1,w=SLIDER_W,valueW=VALUE_W,fmt=fmt,scroll=cd.page.scroll,
-        get=function() return ns.db[key] end,set=function(v) ns.SetOption(key,v) end})
+    local c=S.Slider(row,{lo=lo,hi=hi,step=step or 1,w=SLIDER_W,valueW=VALUE_W,fmt=fmt,scroll=cd.page.scroll,
+        get=function() return ns.db[key]/scale end,set=function(v)
+            ns.SetOption(key,scale==1 and v or math.floor(v*scale+.5))
+        end})
     c:SetPoint("RIGHT",row,"RIGHT",-12,0)
     refreshers[#refreshers+1]=c.Update
     controls[key]=c
@@ -363,6 +366,15 @@ local function buildRotation(pg)
     addNote(cd,"上箭头或 IN 提示靠近，下箭头或 OUT 提示后退。上下双箭头或 RANGE 表示需要调整距离，方向未确认。")
     addToggle(cd,"cueLabels","显示技能名")
     addToggle(cd,"previewNumbers","显示等待秒数")
+    cd=pg.section("射击猎 · 二级狙击填充（实验）")
+    local function useFill() return ns.db.mmSniper and ns.db.fillMode~="off" end
+    addDropdown(cd,"fillMode","二级狙击填充",false,function() return ns.db.mmSniper end)
+    addNote(cd,"智能模式在主技能等待时提示二级，可能延后奥射或瞄准。保守模式要求其他主要射击也留足读条时间。关闭后按原顺序提示。")
+    addSlider(cd,"fillArcane","奥术射击至少还需等待",.1,4,"%.1f 秒",false,useFill,10,.1)
+    addSlider(cd,"fillAimed","瞄准或多重至少还需等待",.1,4,"%.1f 秒",false,useFill,10,.1)
+    addSlider(cd,"fillExtra","三级狙击额外预留",0,2,"%.1f 秒",false,useFill,10,.1)
+    addSlider(cd,"fillMana","起读前最低法力",0,10000,"%d",false,useFill,1,100)
+    addNote(cd,"三级默认留足读条时间，时长未知按 4 秒。法力受限时暂停填充，设为 0 仅检查够不够打这一发。长战斗缺蓝时建议关闭。输入 /fcc fill 查看判断。")
     cd=pg.section()
     addNote(cd,"彩色图标表示下一次出手施放的技能，图标上的遮罩表示还需等待。灰色图标带倒数，表示当前没有技能转好，显示的是最快转好的一个。",nil,"GameFontHighlightSmall")
 end

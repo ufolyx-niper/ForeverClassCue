@@ -237,6 +237,12 @@ function ns.Rotate(s,memo)
     local out=Pick()
     if out then
         m.last=out
+        -- Replace only a timed grey wait. Never pin a filler or reuse it
+        -- through a lost target, a synchronization fence or a new action.
+        if out.grey and out.remaining and not syncing and T==0 and s.filler and ns.FillerFits(s.filler) then
+            m.hold=nil
+            return {key="sniperTwo"}
+        end
         if T>0 then m.hold=m.hold or {key=out.key,grey=out.grey==true} else m.hold=nil end
         return out
     end

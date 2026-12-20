@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 select(2,...).RegisterModule("HUNTER","Data",function(...)
 local _, ns = ...
-ns.version = "1.1.2"
+ns.version = "1.2.0"
 -- Rank order is explicit. Spell IDs are facts checked against WoWSims Forever
 -- 00fecd9c spell_data_auto_gen.go; never sort by ID or localized rank text.
 ns.spells = {
@@ -63,7 +63,11 @@ ns.defaults = {rangeAlert=true,rangeStyle="arrows",rangeSound=false,swingSound=f
     hawkBars=true,hawkX=36,hawkY=-190,hawkWidth=160,hawkHeight=18,hawkFont=12,
     swingBar=true,swingText=true,swingStill=true,swingX=36,swingY=-235,swingWidth=200,swingHeight=7,swingFont=12,
     stingRefreshTime=10,stingOpening=true,stingOpeningHealth=5000,stingSkipElementals=false,auxiliaryLayoutVersion=0}
-ns.optionBounds={mainSize={24,160},burstSize={12,96},burstSpacing={0,40},rowGap={0,80},x={-4000,4000},y={-4000,4000}}
+-- Stored in tenths of seconds; the UI shows seconds.
+ns.fillKeys={"fillMode","fillArcane","fillAimed","fillExtra","fillMana"}
+ns.defaults.fillMode="smart"
+ns.defaults.fillArcane=15;ns.defaults.fillAimed=15;ns.defaults.fillExtra=0;ns.defaults.fillMana=1000
+ns.optionBounds={fillArcane={1,40},fillAimed={1,40},fillExtra={0,20},fillMana={0,10000},mainSize={24,160},burstSize={12,96},burstSpacing={0,40},rowGap={0,80},x={-4000,4000},y={-4000,4000}}
 ns.optionBounds.stingX={-4000,4000};ns.optionBounds.stingY={-4000,4000};ns.optionBounds.stingSize={16,128}
 ns.optionBounds.prepX={-4000,4000};ns.optionBounds.prepY={-4000,4000}
 ns.optionBounds.airSize={20,80};ns.optionBounds.prepSize={20,52}

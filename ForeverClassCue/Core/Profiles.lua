@@ -166,24 +166,63 @@ local function literal(v)
     if type(v)=="number" then return string.format("%.17g",v) end
     return v
 end
-function P.Export()
-    if P.Blocked() then return nil end
-    local out={"FCC1",adapter.class}
-    for _,key in ipairs(adapter.keys) do
+local function fields(keys)
+    local out,changed={},false
+    for _,key in ipairs(keys) do
         local v=ns.db[key]
         if not adapter.valid(key,v) then return nil,key end
         out[#out+1]=key.."="..literal(v)
+        if v~=ns.defaults[key] then changed=true end
     end
-    local base=table.concat(out,":")..":END"
+    return table.concat(out,":"),changed
+end
+function P.Export()
+    if P.Blocked() then return nil end
+    local body,err=fields(adapter.base or adapter.keys)
+    if not body then return nil,err end
+    local base="FCC1:"..adapter.class..":"..body..":END"
     if ns.db.joint and L.Custom(ns.db.modules) then
         local common,icons=L.Encode(ns.db.modules)
-        return table.concat({"FCC2",base,common,icons,ns.db.prepAuto and "1" or "0"},"~")
+        base=table.concat({"FCC2",base,common,icons,ns.db.prepAuto and "1" or "0"},"~")
     end
-    return base
+    if adapter.extension then
+        local extra,changed=fields(adapter.extension)
+        if not extra then return nil,changed end
+        if changed then base="FCC3~"..extra.."~"..base end
+    end
+    if #base<=8192 then return base end
+end
+local function readFields(body,keys,data)
+    local i=0
+    for item in (body..":"):gmatch("([^:]*):") do
+        i=i+1
+        local k,v=item:match("^([%a%d]+)=([%w+%.%-]+)$")
+        if not k or k~=keys[i] or #v>32 then return false end
+        local default=ns.defaults[k]
+        if type(default)=="boolean" then
+            if v~="0" and v~="1" then return false end
+            v=v=="1"
+        elseif type(default)=="number" then
+            local number=tonumber(v)
+            if not number or literal(number)~=v then return false end
+            v=number
+        end
+        if not adapter.valid(k,v) then return false end
+        data[k]=v
+    end
+    return i==#keys
 end
 local function parse(text)
     if type(text)~="string" or #text>8192 then return end
     text=text:match("^%s*(.-)%s*$")
+    local data={}
+    if text:sub(1,5)=="FCC3~" then
+        local extra,inner=text:match("^FCC3~([^~]+)~(.+)$")
+        if not inner or not adapter.extension or not readFields(extra,adapter.extension,data) then return end
+        text=inner
+    else
+        for _,key in ipairs(adapter.extension or {}) do data[key]=ns.defaults[key] end
+    end
     local modules,prep
     if text:sub(1,5)=="FCC2~" then
         local base,common,icons,auto=text:match("^FCC2~([^~]+)~([^~]+)~([^~]+)~([01])$")
@@ -195,26 +234,7 @@ local function parse(text)
     end
     local prefix="FCC1:"..adapter.class..":"
     if text:sub(1,#prefix)~=prefix or text:sub(-4)~=":END" then return end
-    text=text:sub(1,-5)
-    local data={}
-    local i=0
-    for item in (text:sub(#prefix+1)..":"):gmatch("([^:]*):") do
-        i=i+1
-        local k,v=item:match("^([%a%d]+)=([%w+%.%-]+)$")
-        if not k or k~=adapter.keys[i] or #v>32 then return end
-        local default=ns.defaults[k]
-        if type(default)=="boolean" then
-            if v~="0" and v~="1" then return end
-            v=v=="1"
-        elseif type(default)=="number" then
-            local number=tonumber(v)
-            if not number or literal(number)~=v then return end
-            v=number
-        end
-        if not adapter.valid(k,v) then return end
-        data[k]=v
-    end
-    if i~=#adapter.keys then return end
+    if not readFields(text:sub(#prefix+1,-5),adapter.base or adapter.keys,data) then return end
     local d=adapter.normalize(data)
     for _,k in ipairs(adapter.keys) do if data[k]~=d[k] then return end end
     if modules then
