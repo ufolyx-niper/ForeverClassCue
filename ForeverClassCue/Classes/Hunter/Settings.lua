@@ -101,6 +101,7 @@ function ns.SetPosition(x,y)
     ns.SavePosition(x,y);ns.resetArmed=false;Refresh();return true
 end
 function ns.SetOption(key,value)
+    ns.layoutArmed=nil
     if key==nil or ns.defaults[key]==nil or internalKeys[key] then return false end
     if (layoutFields[key] or (ns.db.joint and groupedFields[key])) and Combat() then return false end
     if type(value)~=type(ns.defaults[key]) then return false end
@@ -132,9 +133,10 @@ function ns.ResetLayout()
         local d=ns.DefaultProfile(ns.db.joint)
         for _,key in ipairs(ns.layoutKeys) do ns.db[key]=d[key] end
         ns.db.prepAuto=d.prepAuto
+        if ns.db.joint then ns.db.modules=ns.Layout.New(ns.layoutSchema) end
         ns.resetArmed=false;Refresh();return true
     end
-    if ns.db.joint then ns.SelectJoint(ns.db,true);ns.resetArmed=false;Refresh();return true end
+    if ns.db.joint then ns.db.modules=ns.Layout.New(ns.layoutSchema);ns.SelectJoint(ns.db,true);ns.resetArmed=false;Refresh();return true end
     for _,k in ipairs(ns.layoutKeys) do ns.db[k]=ns.defaults[k] end
     ns.db.auxiliaryLayoutVersion=0;ns.db.groupLayoutVersion=0
     ns.resetArmed=false;Refresh();return true

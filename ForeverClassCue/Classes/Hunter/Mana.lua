@@ -83,9 +83,12 @@ local function Layout(db,preview)
             local font=f.label:GetFont()
             if font then f.label:SetFont(font,ns.FitFont(12),"OUTLINE") end
         end
-        anchor:SetSize(db.manaSize,db.manaSize);anchor:ClearAllPoints()
+        local cell=ns.cue.items.mana
+        local size=ns.IconSide("mana",db.manaSize)
+        anchor:SetSize(size,size);anchor:ClearAllPoints()
         anchor:SetScale(ns.cue.q)
-        anchor:SetPoint("CENTER",ns.mainButton,"CENTER",ns.cue.mana,ns.cue.top)
+        if cell and ns.cue.lanes[1].free then ns.JointPoint(anchor,ns.cue,1,cell.x,cell.y,false)
+        else anchor:SetPoint("CENTER",ns.mainButton,"CENTER",cell and cell.x or ns.cue.mana,cell and cell.y or ns.cue.top) end
         anchor.size=nil;anchor:SetFrameStrata(preview and "DIALOG" or "MEDIUM")
         return
     end

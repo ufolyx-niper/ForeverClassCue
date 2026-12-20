@@ -59,7 +59,13 @@ local function Geometry()
     local mx = math.max(0, (UIParent:GetWidth() - w) / 2)
     local my = math.max(0, (UIParent:GetHeight() - root:GetHeight()) / 2)
     root:ClearAllPoints()
-    if ns.cue then ns.CuePlace(root,ns.cue.hawkX,ns.cue.hawkY-root:GetHeight()/2);return end
+    if ns.cue then
+        local lane=ns.cue.lanes[3]
+        local y=lane.y
+        if not lane.free and lane.seat==3 then y=y+(lane.h-root:GetHeight())/2 end
+        ns.CuePlace(root,lane.x,y,3)
+        return
+    end
     root:SetScale(1)
     root:SetPoint("CENTER", UIParent, "CENTER", math.max(-mx, math.min(mx, ns.db.hawkX)), math.max(-my, math.min(my, ns.db.hawkY)))
 end

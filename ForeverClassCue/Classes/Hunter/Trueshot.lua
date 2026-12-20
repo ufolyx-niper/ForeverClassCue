@@ -74,9 +74,13 @@ local function NewIcon(parent)
     return icon
 end
 local function Place(frame)
-    if ns.cue then ns.CuePlace(frame,ns.cue.trueshot,ns.cue.burst);return end
+    if ns.cue then
+        local c=ns.cue.items.trueshot
+        ns.CuePlace(frame,c and c.x or ns.cue.trueshot,c and c.y or ns.cue.burst,2)
+        return
+    end
     frame:SetScale(1)
-    local size = ns.db.trueshotSize * 1.4
+    local size = ns.IconSide("trueshot",ns.db.trueshotSize) * 1.4
     local mx = math.max(0, (UIParent:GetWidth() - size) / 2)
     local my = math.max(0, (UIParent:GetHeight() - size) / 2)
     frame:ClearAllPoints()
@@ -88,7 +92,7 @@ ns.trueshotPreview = preview
 preview:SetFrameStrata("DIALOG");preview:SetMovable(true);preview:SetClampedToScreen(true)
 preview:SetUserPlaced(false);preview:RegisterForDrag("LeftButton");preview:Hide()
 NewIcon(preview)
-ns.CreateGlow(preview, ns.db.trueshotSize)
+ns.CreateGlow(preview, ns.IconSide("trueshot",ns.db.trueshotSize))
 
 local function Build()
     ask, container = ns.BuildMissingAura(root, "trueshot-missing", RANK_SET, ICON_SIZE, GLOW_PAD)
@@ -111,11 +115,11 @@ function ns.UpdateTrueshotPreview()
     local editing = ns.preview == true and not ns.LayoutLockedByCombat()
     local on = editing and ns.db.trueshotReminder and (not ns.cue or known==true)
     preview:SetShown(on)
-    ns.SetGlow(preview, on and ns.db.trueshotGlow, ns.db.trueshotSize)
+    ns.SetGlow(preview, on and ns.db.trueshotGlow, ns.IconSide("trueshot",ns.db.trueshotSize))
     preview:EnableMouse(editing and not ns.db.locked)
     anchor:SetShown(not editing)
     if not ns.LayoutLockedByCombat() and not dragging then
-        preview:SetSize(ns.db.trueshotSize, ns.db.trueshotSize);Place(preview)
+        preview:SetSize(ns.IconSide("trueshot",ns.db.trueshotSize), ns.IconSide("trueshot",ns.db.trueshotSize));Place(preview)
     end
 end
 function ns.StopTrueshotDrag(save)
@@ -149,7 +153,7 @@ function ns.ApplyTrueshot()
                 if built then initialized = true else unsupported = true;ns.trueshotUnsupported = true end
             end
             -- Fixed clip geometry; the size setting is scale only.
-            root:SetScale(ns.db.trueshotSize / ICON_SIZE);Place(anchor)
+            root:SetScale(ns.IconSide("trueshot",ns.db.trueshotSize) / ICON_SIZE);Place(anchor)
         end
         if ask then ns.SetGlow(ask, ns.db.trueshotGlow, ICON_SIZE) end
         ns.UpdateTrueshotPreview()

@@ -4,6 +4,7 @@ local _,ns=...
 -- Each named record owns a neutral layout and per-class settings. Live state,
 -- selection, logs and uncommitted edits never alias a stored profile.
 local P={}
+local L=ns.Layout
 ns.Profiles=P
 local names,store,adapter
 local DEFAULT="默认"
@@ -46,7 +47,9 @@ local function snapshot(profile,d)
         else c.values[k]=d[k] end
     end
     if d.joint then
-        profile.layout={version=1,preset="joint",anchor="CENTER",prepAnchor="TOPLEFT",
+        local modules,icons=L.Encode(d.modules)
+        c.iconLayout=icons
+        profile.layout={modules=modules,version=1,preset="joint",anchor="CENTER",prepAnchor="TOPLEFT",
             prepRevision=2,prepAuto=d.prepAuto==true,values=common}
     end
     c[mode]=positions
@@ -86,6 +89,7 @@ local function restore(profile,override)
     d.joint=joint
     local result=adapter.normalize(d)
     result.prepAuto=auto
+    if joint then result.modules=L.Load(layout.modules,c.iconLayout) end
     return result
 end
 
@@ -119,6 +123,7 @@ function P.Layout(joint)
     local d=restore(names[P.current],joint)
     for k in pairs(adapter.position) do ns.db[k]=d[k] end
     ns.db.prepAuto=d.prepAuto
+    ns.db.modules=d.modules
     ns.db.joint=joint
     return true
 end
@@ -169,11 +174,25 @@ function P.Export()
         if not adapter.valid(key,v) then return nil,key end
         out[#out+1]=key.."="..literal(v)
     end
-    return table.concat(out,":")..":END"
+    local base=table.concat(out,":")..":END"
+    if ns.db.joint and L.Custom(ns.db.modules) then
+        local common,icons=L.Encode(ns.db.modules)
+        return table.concat({"FCC2",base,common,icons,ns.db.prepAuto and "1" or "0"},"~")
+    end
+    return base
 end
 local function parse(text)
     if type(text)~="string" or #text>8192 then return end
     text=text:match("^%s*(.-)%s*$")
+    local modules,prep
+    if text:sub(1,5)=="FCC2~" then
+        local base,common,icons,auto=text:match("^FCC2~([^~]+)~([^~]+)~([^~]+)~([01])$")
+        if not base then return end
+        modules=L.Decode(common,icons)
+        if not modules then return end
+        prep=auto=="1"
+        text=base
+    end
     local prefix="FCC1:"..adapter.class..":"
     if text:sub(1,#prefix)~=prefix or text:sub(-4)~=":END" then return end
     text=text:sub(1,-5)
@@ -198,6 +217,10 @@ local function parse(text)
     if i~=#adapter.keys then return end
     local d=adapter.normalize(data)
     for _,k in ipairs(adapter.keys) do if data[k]~=d[k] then return end end
+    if modules then
+        if not d.joint then return end
+        d.modules=modules;d.prepAuto=prep
+    end
     return d
 end
 function P.Inspect(text)

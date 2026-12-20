@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 select(2,...).RegisterModule("HUNTER","Data",function(...)
 local _, ns = ...
-ns.version = "1.0.1"
+ns.version = "1.1.0"
 -- Rank order is explicit. Spell IDs are facts checked against WoWSims Forever
 -- 00fecd9c spell_data_auto_gen.go; never sort by ID or localized rank text.
 ns.spells = {
@@ -249,16 +249,18 @@ function ns.CueGeometry(d,w,h,slots)
         if type(pw)=="number" and pw>0 then return math.floor(v*pw/extent+.5)*extent/pw end
         return v
     end
-    return {x=snap(x),y=snap(y,true),k=k,q=q,slots=count,side=sideReach,nx=nx,topSize=top,subSize=sub,top=dy,track=start,mana=start+(track and top+gap or 0),
+    local geometry={x=snap(x),y=snap(y,true),k=k,q=q,slots=count,side=sideReach,nx=nx,topSize=top,subSize=sub,top=dy,track=start,mana=start+(track and top+gap or 0),
         air=-start,sting=-d.mainSize/2-gap-d.stingSize/2,mark=d.mainSize/2+gap+side/2,
         burst=-by,first=-(count-1)*pitch/2,pitch=pitch,trueshot=(count-1)*pitch/2,
         hawkY=-by-sub/2-9,hawkX=62-d.hawkWidth/2}
+    return ns.HunterLayout(geometry,d,w,h,slots,hasAura)
 end
-function ns.CuePlace(frame,dx,dy)
+function ns.CuePlace(frame,dx,dy,lane)
     local p=ns.cue
     if not p then frame:SetScale(1);return false end
     frame:SetScale(p.q);frame:ClearAllPoints()
-    frame:SetPoint("CENTER",UIParent,"CENTER",p.x/p.q+dx,p.y/p.q+dy)
+    local follow=frame==ns.stingPreview or frame==ns.trueshotPreview or frame==ns.hawkRoot
+    ns.JointPoint(frame,p,lane or 0,dx,dy,follow)
     return true
 end
 
@@ -280,6 +282,7 @@ end
 -- Compare design rectangles with the shared preset, never read another addon's frames.
 function ns.LayoutAlert(d,p)
     if not d.joint or not p then return "" end
+    if p.custom then return ns.Layout.Warn(d,p) end
     local z=p.q/p.k
     local x,y=960+p.x/p.k,540-p.y/p.k
     local top=y-math.max(p.nx>0 and p.top+p.topSize/2 or 0,d.mainSize/2,p.side/2)*z
@@ -309,7 +312,7 @@ function ns.LayoutAlert(d,p)
             end
         end
     end
-    if #issues>0 then return "可能重叠："..table.concat(issues,"、").."。建议缩放 100%、间距 6，或重置布局。" end
+    if #issues>0 then return "可能重叠："..table.concat(issues,"、").."。建议缩放 100%、间距 6，或恢复默认布局。" end
     return "按团本预设估算。其他插件位置有改动时，请解锁预览核对。"
 end
 

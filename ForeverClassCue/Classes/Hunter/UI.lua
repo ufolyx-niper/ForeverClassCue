@@ -46,7 +46,8 @@ local function SizeTrackingDisplay(size)
     trackingWidth=size
 end
 local function SetNativeValue(value)
-    if trackingWidth~=ns.db.trackingSize then SizeTrackingDisplay(ns.db.trackingSize) end
+    local side=ns.IconSide("track",ns.db.trackingSize)
+    if trackingWidth~=side then SizeTrackingDisplay(side) end
     trackingBar:SetValue(value)
 end
 function ns.SetTrackingDisplayValue(value)
@@ -251,6 +252,8 @@ local function Render(periodic)
         local b=buttons[k]
         local eligible=(k=="mark" and marking) or (k~="mark" and burst)
         local shown=eligible and enabled[k] and (preview or ready[k]==true) or false
+        if ns.cue and not preview and not ns.known[k] then shown=false end
+        if ns.cue and ns.positioning and k=="mark" then shown=false end
         -- The native missing-Mark clip is closed when a Mark is already on the
         -- target. A separate, non-glowing reminder uses readable timers only.
         local soon=k=="mark" and shown and mark=="soon"
@@ -293,7 +296,10 @@ local function PlaceSlots(p,locked)
             local oy=0
             if p then
                 if k=="mark" then offset=p.mark;size=ns.db.stingSize
-                else offset=p.first+(i-1)*p.pitch;oy=p.burst end
+                else
+                    local cell=p.items[k]
+                    offset,oy,size=cell.x,cell.y,cell.size
+                end
             end
             if k=="mark" and not (locked and ns.markHolder) then
                 ns.markSoon:ClearAllPoints();ns.markSoon:SetSize(size,size)
@@ -307,13 +313,18 @@ local function PlaceSlots(p,locked)
                     ns.markHolder:SetPoint("CENTER",group,"CENTER",offset/scale,0)
                 end
             else
-                b.visualSize=size;b:SetSize(size,size);b:ClearAllPoints();b:SetPoint("CENTER",group,"CENTER",offset,oy)
+                b.visualSize=size;b:SetSize(size,size);b:ClearAllPoints()
+                if p and ns.positioning and k~="mark" then ns.JointPoint(b,p,2,offset,oy,true)
+                else b:SetPoint("CENTER",group,"CENTER",offset,oy) end
             end
         end
     end
 end
 function ns.RefreshCombatSlots()
     if not group or not root then return end
+    -- Keep occupied slots frozen until regen. A combat reload has no
+    -- pre-existing native group, so plain buttons may still recover.
+    if ns.cue and ns.safeJoint then return end
     slots=ns.ReminderSlots(ns.db,ns.known)
     local p=ns.cue and ns.CueGeometry(ns.db,UIParent:GetWidth(),UIParent:GetHeight(),slots)
     if ns.cue then
@@ -334,6 +345,7 @@ function ns.ApplyUI()
     local p=ns.db.joint and ns.CueGeometry(ns.db,UIParent:GetWidth(),UIParent:GetHeight(),slots) or nil
     if ns.db.joint and not p then return end
     ns.cue=p
+    ns.safeJoint=p~=nil and not ns.LayoutLockedByCombat()
     ns.UpdateFontScale()
     layout=ns.IconLayout(ns.db,0);ns.hudLayout=layout
     root:SetSize(layout.width,layout.height)
@@ -391,8 +403,12 @@ function ns.ApplyUI()
         local pad=(left and side=="left" or not left and side=="right") and offset+4 or 6
         ns.rangeHolder:SetPoint(left and "RIGHT" or "LEFT",mainButton,left and "LEFT" or "RIGHT",left and -pad or pad,0)
     end
-    trackingIcon:SetSize(ns.db.trackingSize,ns.db.trackingSize);trackingIcon:ClearAllPoints()
-    if p then trackingIcon:SetPoint("CENTER",mainButton,"CENTER",p.track,p.top)
+    local trackSize=ns.IconSide("track",ns.db.trackingSize)
+    trackingIcon:SetSize(trackSize,trackSize);trackingIcon:ClearAllPoints()
+    if p then
+        local cell=p.items.track
+        if cell and p.lanes[1].free then ns.JointPoint(trackingIcon,p,1,cell.x,cell.y,false)
+        else trackingIcon:SetPoint("CENTER",mainButton,"CENTER",cell and cell.x or p.track,cell and cell.y or p.top) end
     elseif side=="right" then trackingIcon:SetPoint("LEFT",mainButton,"RIGHT",4,0)
     else trackingIcon:SetPoint("RIGHT",mainButton,"LEFT",-4,0) end
     -- Built once, never under combat lockdown (a login or reload in combat waits for the fight to end).
@@ -406,6 +422,7 @@ function ns.ApplyUI()
     if ns.ApplyHawkBars then ns.ApplyHawkBars() end
     if ns.ApplySwingBar then ns.ApplySwingBar() end
     Render()
+    if ns.Editor then ns.Editor.Refresh() end
 end
 local function AbortDrag()
     if ns.dragging then root:StopMovingOrSizing();root:SetUserPlaced(false);ns.dragging=false;ns.ApplyUI() end
@@ -426,6 +443,7 @@ function ns.FinishPreview()
     if not ns.preview then return false end
     if ns.LayoutLockedByCombat() then ns.EndPreview();return false end
     if not ns.positioning then ns.CancelPositionEdit();return false end
+    if ns.Editor then ns.Editor.FinishDrag() end
     if ns.dragging then root:GetScript("OnDragStop")(root) end
     if ns.groupDragging then group:GetScript("OnDragStop")(group) end
     if ns.StopStingDrag then ns.StopStingDrag(true) end
@@ -435,6 +453,7 @@ function ns.FinishPreview()
     if ns.StopSwingDrag then ns.StopSwingDrag(true) end
     if not ns.CommitPositionEdit() then ns.EndPreview();return false end
     ns.EndPreview()
+    if ns.cue then ns.ApplyUI() end
     if ns.Profiles.current then ns.Profiles.Save() end
     if ns.RefreshOptions then ns.RefreshOptions() end
     return true

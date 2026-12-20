@@ -19,6 +19,7 @@ local function fresh(joint)
     local d=normalize(ns.defaults)
     if joint then for k,v in pairs(ns.HunterPreset) do d[k]=v end end
     d.prepAuto=joint
+    if joint then d.modules=ns.Layout.New(ns.layoutSchema) end
     d.joint=joint
     return d
 end
