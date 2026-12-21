@@ -25,8 +25,8 @@ function ns.HunterLayout(p,d,w,h,slots,hasAura)
     if d.manaPotion or d.manaRune then sizes.mana=d.manaSize end
     if d.airCombat then sizes.air=d.airSize end
     if d.stingEnabled and not ns.stingConflict then sizes.sting=d.stingSize end
-    if hasAura then sizes.trueshot=d.trueshotSize end
-    for _,k in ipairs(slots) do sizes[k]=k=="mark" and d.stingSize or d.burstSize end
+    if hasAura then sizes.trueshot=ns.Layout.burstSize end
+    for _,k in ipairs(slots) do sizes[k]=k=="mark" and d.stingSize or ns.Layout.burstSize end
     local font=d.hawkFont
     local each=d.hawkHeight+(ns.BarTextInside(d.hawkHeight,font) and 0 or font+3)
     ns.Layout.Plan(schema,d.modules or ns.Layout.New(schema),sizes,p,d,w,h,

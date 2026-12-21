@@ -1,0 +1,86 @@
+-- SPDX-License-Identifier: GPL-2.0-only
+local _,n=...
+local P,L=n.Profiles,n.Layout
+local labels={SHAMAN="萨满",DRUID="德鲁伊",PALADIN="圣骑士"}
+local slotNames={
+    SHAMAN={"烈焰","打断","护盾","漩涡","法力","爆发","法潮"},
+    DRUID={"维持","条件","形态","资源","连击点","激活","树皮","复生","职责"},
+    PALADIN={"目标","条件","圣印","法力","回响","爆发","防护","辅助","职责"}}
+local cellOrder={"left","right","top1","top2","top3","bottom1","bottom2","bottom3","bottom4"}
+function n.InstallLiveProfile(a)
+    local class=n.active
+    local schema={className=assert(labels[class]),sides={"left","right"},names={},
+        rows={{label="状态与资源",keys={"top1","top2","top3"}},
+            {label="爆发与辅助",keys={"bottom1","bottom2","bottom3","bottom4"}},
+            {label="持续时间",keys={},bar=true,empty=true}},extras={}}
+    for i,k in ipairs(cellOrder) do
+        local example=a.preview and a.preview[k]
+        schema.names[k]=(a.slotNames and a.slotNames[k]) or (example and example.label) or slotNames[class][i] or "辅助 "..i
+    end
+    if class=="SHAMAN" then schema.rows[2].keys={"bottom1","bottom2"} end
+    n.layoutSchema=schema
+    local def={joint=true,locked=true,cueEnabled=true,cueLabels=true,combatOnly=false,
+        x=118,y=44,mainSize=46,stingSize=34,topSize=28,burstSize=L.burstSize,jointScale=100,cueSpacing=6}
+    local bounds={x={-4000,4000},y={-4000,4000},mainSize={24,160},stingSize={16,128},topSize={16,72},
+        burstSize={12,96},jointScale={70,140},cueSpacing={4,12}}
+    local values,keys={},{}
+    for _,o in ipairs(a.options) do
+        assert(o.key:match("^[a-zA-Z][a-zA-Z0-9]*$") and def[o.key]==nil and o.key~="probe")
+        def[o.key]=o.default
+        if o.choices then
+            values[o.key]={}
+            for _,v in ipairs(o.choices) do values[o.key][v[1]]=v[2] end
+        elseif type(o.default)=="number" then bounds[o.key]={o.min,o.max} end
+    end
+    for key in pairs(def) do keys[#keys+1]=key end
+    table.sort(keys)
+    n.defaults=def
+    local function valid(k,v)
+        if def[k]==nil or type(def[k])~=type(v) then return false end
+        if k=="joint" or k=="locked" then return v==true end
+        if values[k] then return values[k][v]~=nil end
+        if bounds[k] then
+            local b=bounds[k]
+            return v>=b[1] and v<=b[2] and (k=="x" or k=="y" or v%1==0)
+        end
+        return type(v)=="boolean"
+    end
+    for _,k in ipairs(keys) do assert(valid(k,def[k]),k) end
+    local function normalized(input)
+        local d={}
+        for _,k in ipairs(keys) do
+            if valid(k,input[k]) then d[k]=input[k] else d[k]=def[k] end
+        end
+        d.modules=L.New(schema)
+        return d
+    end
+    function n.DefaultProfile() return normalized(def) end
+    local function apply(d)
+        n.db=d
+        n.LiveInvalidate()
+        n.ApplyUI();n.RefreshOptions()
+    end
+    local function describe(d)
+        return schema.className.." · 主图标 "..d.mainSize.." · "..(d.cueEnabled and "提示开启" or "提示关闭")
+    end
+    n.db=P.Load({class=class,keys=keys,position={},valid=valid,normalize=normalized,fresh=n.DefaultProfile,
+        describe=describe,apply=apply,preserveExtras=true})
+    function n.SetOption(key,v)
+        if n.LayoutLockedByCombat() or not valid(key,v) then return false end
+        n.db[key]=v
+        if not n.preview then n.LiveInvalidate();P.Save() end
+        n.ApplyUI();n.RefreshOptions()
+        return true
+    end
+    function n.ResetLive(layoutOnly)
+        if P.Blocked() then return end
+        local d=n.DefaultProfile()
+        if layoutOnly then
+            for k in pairs(bounds) do if k=="x" or k=="y" or k=="jointScale" or k=="cueSpacing"
+                or k=="mainSize" or k=="stingSize" or k=="burstSize" or k=="topSize" then n.db[k]=d[k] end end
+            n.db.modules=d.modules
+            n.Watch.resetPlacement(n.db)
+        else n.db=d end
+        apply(n.db);P.Save()
+    end
+end

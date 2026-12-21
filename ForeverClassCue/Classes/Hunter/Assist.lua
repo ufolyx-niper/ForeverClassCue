@@ -384,7 +384,7 @@ function ns.InitPrep()
             else air:SetPoint("CENTER",anchor) end
             air:SetScale(size/40)
         end
-        if gate then ns.SetGlow(gate,d.airGlow,40) end
+        if gate then ns.SetGlow(gate,d.airGlow,40,"air") end
         ns.UpdatePrepPreview(true)
     end
     function ns.UpdatePrepPreview(force)
@@ -394,7 +394,7 @@ function ns.InitPrep()
         previewAir:ClearAllPoints()
         if ns.cue then
             local b=ns.cue.items.air
-            ns.JointPoint(previewAir,ns.cue,1,b and b.x or ns.cue.air,b and b.y or ns.cue.top,true)
+            ns.JointPoint(previewAir,ns.cue,b and b.lane or 1,b and b.x or ns.cue.air,b and b.y or ns.cue.top,true)
         elseif ns.db.prepPanel then previewAir:SetPoint("BOTTOM",preview,"TOP",0,12)
         else previewAir:SetPoint("CENTER",preview) end
         previewAir:SetShown(show and ns.db.airCombat)
@@ -404,7 +404,7 @@ function ns.InitPrep()
             preview:SetSize(ns.db.airSize,ns.db.airSize);preview:SetShown(show)
         end
         preview:EnableMouse(show and not ns.db.locked)
-        ns.SetGlow(previewAir,show and ns.db.airCombat and ns.db.airGlow,ns.IconSide("air",ns.db.airSize))
+        ns.SetGlow(previewAir,show and ns.db.airCombat and ns.db.airGlow,ns.IconSide("air",ns.db.airSize),"air")
         safeRefresh()
     end
     function ns.StopPrepDrag(save)

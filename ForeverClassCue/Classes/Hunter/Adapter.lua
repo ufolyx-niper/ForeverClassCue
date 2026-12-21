@@ -138,6 +138,31 @@ local function Duration(id,ignoreGCD)
     if type(zero)~="boolean" then zero=nil end
     return object,zero,remaining
 end
+-- Preserve the event clock (including its personal-CD inference).
+-- A positive Forever reference can cover a missed event. A missing,
+-- idle or stuck reference never cancels an observed cast.
+local busySince,referenceStart
+local function supplement(gcd,now)
+    local ref=Cooldown(29515)
+    if ref.enabled~=true or ref.active~=true then busySince=nil;referenceStart=nil;return end
+    if not busySince or now<busySince then busySince=now;referenceStart=nil end
+    -- Adjacent GCDs may leave no idle sample. Only a fresh, strictly newer
+    -- public start permits another window. An unchanged flag cannot renew it.
+    if ref.start and ref.start>0 and ref.start<=now and now-ref.start<1.5
+        and (not referenceStart or ref.start>referenceStart) then
+        referenceStart=ref.start;busySince=ref.start
+    end
+    if gcd.active or now-busySince>=1.5 then return end
+    local obj,zero,left=Duration(29515,false)
+    left=left or Remaining(ref,now)
+    if zero==true or left and (left<=0 or left>1.6) then return end
+    gcd.active=true
+    gcd.source=29515
+    gcd.start=ref.start or busySince
+    gcd.remaining=left or (1.5-(now-busySince))
+    gcd.estimated=not left
+    return obj
+end
 local function Availability(key,id,gcd,now,sample)
     local usable,oom,ok=Pair(C_Spell and C_Spell.IsSpellUsable,id)
     local cd=sample or Cooldown(id);local remaining=Remaining(cd,now)
@@ -687,7 +712,9 @@ function ns.Snapshot(observeSting,periodic)
         end
     end
     s.burstRacial=db.burstRacial;s.burstRapid=db.burstRapid;s.burstWrath=db.burstWrath
-    s.markReminder=db.markReminder;s.markInCombat=db.markInCombat;s.markOut=db.markOut
+    s.markReminder=db.markReminder
+    -- A timing override replaces the old pair of phase filters. Target type,
+    -- coverage, backoff and the decision to suggest Mark stay in MarkCue.
     s.classification=Call(UnitClassification,"target");s.targetInCombat=Call(UnitAffectingCombat,"target")
     if s.classification~="worldboss" and db.markReminder=="priority" then
         for i=1,5 do
@@ -717,6 +744,8 @@ function ns.Snapshot(observeSting,periodic)
     elseif human~=false then s.targetReason=human and "目标是玩家" or "目标类型未知"
     elseif attack~=true then s.targetReason=attack==false and "目标不可攻击" or "攻击资格未知" end
     s.target=s.targetReason==nil
+    local permitted=ns.Visibility.open(db,"mark",s)
+    s.markInCombat=permitted;s.markOut=permitted
     if ns.TrackVisible(db,s) then s.trackingIcon=ns.TrackingIcon(s) end
     local cast,castOK,castKey,castRemaining,castStartedAt,castID,castHint=CastInfo(now)
     local channel,channelOK=Call(UnitChannelInfo,"player")
@@ -768,6 +797,11 @@ function ns.Snapshot(observeSting,periodic)
         local left,started=ns.ClockGCD(now)
         if left>0 then gcd.remaining=left;gcd.start=started end
     end
+    if gcd.clock then
+        local extra=supplement(gcd,now)
+        if gcd.source then gcdObject=extra end
+    else busySince=nil;referenceStart=nil end
+    s.gcdSource=gcd.source or (gcd.clock and "clock" or 61304)
     s.gcdClock=gcd.clock
     s.gcdEstimated=gcd.estimated
     s.gcd=gcd.active==true;s.gcdKnown=gcd.active~=nil;s.gcdStart=gcd.start;s.gcdRemaining=gcd.remaining;s.gcdDuration=gcdObject
@@ -781,7 +815,7 @@ function ns.Snapshot(observeSting,periodic)
     elseif not skip then nextIdleSample=now+1 end
     for key,id in pairs(skip and {} or ns.known) do
         local toggle=ns.burstOption[key]
-        if toggle and not (showBurst and db[toggle]) then
+        if toggle and not (showBurst and ns.BurstVisible(db,s,key)) then
             s.spells[key]={id=id,burstReason="当前显示条件未满足"}
         else
             local sample=toggle and Cooldown(id) or nil
@@ -995,6 +1029,7 @@ events:SetScript("OnUpdate",function(_,elapsed)
         -- Turn grey into colour on time instead of at the next 0.1 s tick.
         if out.grey and out.remaining and out.remaining>0 then nextShotCheck=s.now+out.remaining end
         ns.UpdateUI(s,out,true)
+        if ns.Record then ns.Record.hunter(s,out,ns.lastDisplayReason) end
         if ns.ProbeTick then pcall(ns.ProbeTick,s) end
         if ns.TraceIcon then pcall(ns.TraceIcon,s,out,ns.lastDisplayReason) end
     end)

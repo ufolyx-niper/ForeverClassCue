@@ -5,6 +5,25 @@ local _,ns=...
 -- The caller supplies ranks in order and returns true, false or nil (unknown).
 local C={}
 ns.CueCore=C
+
+-- Inputs are validated by the class adapter. A route only selects the
+-- existing policy. It never supplies an action, a target or a task.
+function C.mode(strategy,formRoute,direction,fallback)
+    if strategy and strategy~="auto" then return strategy,"manual" end
+    if formRoute then return formRoute,"form" end
+    if direction and direction~="unknown" then
+        return direction,direction=="basic" and "basic" or "talent"
+    end
+    if fallback==true then return "basic","fallback" end
+    return nil,"unknown"
+end
+-- Fallback is an eligibility filter, never a speculative role or an
+-- executable action. All remaining gates still run in the class policy.
+function C.basic(auto,unresolved,enemy,form,blocked,book,key)
+    return auto==true and unresolved==true and enemy==true and form==true
+        and blocked==false and book and book.known and book.known[key]~=nil
+        and not (book.unknown and book.unknown[key])
+end
 function C.confirmed(ranks,read)
     local known,ids,unknown={},{},{}
     for key,list in pairs(ranks) do

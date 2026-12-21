@@ -8,6 +8,11 @@ local _, ns = ...
 local S = {}
 ns.Skin = S
 
+function S.AnchorEditBar(bar)
+    bar:ClearAllPoints()
+    bar:SetPoint("TOP",UIParent,"TOP",0,-28)
+end
+
 -- One fixed accent colour. Selected navigation bar, switch that is on, filled part of a slider and the edge of a hovered button use it.
 S.C = {
     accent = { 0.20, 0.78, 0.72 },

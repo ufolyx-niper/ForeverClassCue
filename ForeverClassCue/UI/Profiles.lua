@@ -36,7 +36,7 @@ function ns.BuildProfiles(pg,addNote,refreshers)
     end
     local current=pg.section("角色与方案")
     local title=addNote(current,"",nil,"GameFontHighlightSmall",2)
-    addNote(current,"共用同一方案的角色会同步布局、猎人专精选择和提醒。单独调整前，请先复制一份。")
+    addNote(current,"共用同一方案的角色会共用布局，职业设置按职业保存。单独调整前，请先复制一份。")
     local source=row(current)
     local picker=place("source",S.Dropdown(source,{w=250,maxRows=6,values=P.List,
         get=function() return selected or P.current or "默认" end,
@@ -50,14 +50,14 @@ function ns.BuildProfiles(pg,addNote,refreshers)
         if confirm==k then report(P.Change("replace",k));return end
         reset();confirm=k
         controls.replace:SetText("确认覆盖当前方案")
-        summary:SetText("将用「"..k.."」覆盖「"..P.current.."」的猎人设置与共享布局。")
+        summary:SetText("将用「"..k.."」覆盖「"..P.current.."」的当前职业设置与共享布局。")
     end)
     local dest=row(current)
     local name=place("name",S.Input(dest,250,26,"新方案名称",function() confirm=nil;controls.replace:SetText("覆盖当前方案") end),12).eb
     button(dest,"new","新建默认方案",274,132,function() report(P.Change("new",nil,name:GetText())) end)
     button(dest,"copy","复制来源并切换",416,154,function() report(P.Change("copy",target(),name:GetText())) end)
     local transfer=pg.section("分享配置")
-    addNote(transfer,"导出当前猎人设置和生效布局。选中后按 Ctrl+C 复制。导入请粘贴字符串，填写新方案名称，再校验并另存。")
+    addNote(transfer,"导出当前职业设置和生效布局。选中后按 Ctrl+C 复制。导入请粘贴字符串，填写新方案名称，再校验并另存。")
     local code=place("code",S.Input(row(transfer),558,28,"粘贴配置字符串",reset),12).eb
     code:SetMaxLetters(8193)
     local actions=row(transfer)

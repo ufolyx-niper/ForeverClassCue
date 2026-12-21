@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 select(2,...).RegisterModule("HUNTER","Data",function(...)
 local _, ns = ...
-ns.version = "1.2.0"
+ns.version = "1.3.0"
 -- Rank order is explicit. Spell IDs are facts checked against WoWSims Forever
 -- 00fecd9c spell_data_auto_gen.go; never sort by ID or localized rank text.
 ns.spells = {
@@ -197,16 +197,18 @@ end
 function ns.ShouldShow(db,state,preview)
     if preview then return true end
     if not db.enabled then return false end
-    return db.visibility=="always" or (db.visibility=="target" and state and state.target==true)
-        or (db.visibility=="combat" and state and state.inCombat==true) or false
+    return ns.Visibility.open(db,"default",state or {})
 end
-function ns.BurstVisible(d,s)
+function ns.BurstVisible(d,s,key)
     if not d.enabled or not d.cooldowns then return false end
-    return d.burstVisibility=="always" or (d.burstVisibility=="target" and s.target==true)
-        or (d.burstVisibility=="combat" and s.inCombat==true)
+    if key then return d[ns.burstOption[key]] and ns.Visibility.open(d,key,s) end
+    for _,k in ipairs(ns.burstOrder) do
+        if ns.BurstVisible(d,s,k) then return true end
+    end
+    return false
 end
 function ns.TrackVisible(d,s)
-    return d.enabled and d.trackingReminder and s.target==true and (d.trackVisibility~="combat" or s.inCombat==true)
+    return d.enabled and d.trackingReminder and s.target==true and ns.Visibility.open(d,"track",s)
 end
 function ns.SelectRank(ranks, learned)
     for i=#ranks,1,-1 do if learned[ranks[i]] then return ranks[i] end end
@@ -247,15 +249,15 @@ function ns.CueGeometry(d,w,h,slots)
     local n=0
     for _,key in ipairs(slots) do if key~="mark" then n=n+1 end end
     local hasAura=d.trueshotReminder and ns.KnowsTrueshot and ns.KnowsTrueshot()
-    local sub=math.max(n>0 and d.burstSize or 0,hasAura and d.trueshotSize or 0)
+    local sub=(n>0 or hasAura) and ns.Layout.burstSize or 0
     local dy=d.mainSize/2+top/2+gap+1
-    local by=d.mainSize/2+sub/2+gap+4
+    local by=d.mainSize/2+sub/2+gap+(sub>0 and 5 or 4)
     local count=n+(hasAura and 1 or 0)
-    local pitch=sub+gap
+    local pitch=sub+ns.Layout.burstGap
     local side=d.stingSize
     local hasMark=slots[#slots]=="mark"
     local sideReach=(hasMark or (d.stingEnabled and ns.known and ns.known.sting)) and side or 0
-    local hw=math.max(98,(count*pitch-gap)/2,(nx*(top+gap)-gap)/2,d.mainSize/2+gap+sideReach,d.hawkBars and d.hawkWidth-62 or 0)
+    local hw=math.max(98,(count*pitch-ns.Layout.burstGap)/2,(nx*(top+gap)-gap)/2,d.mainSize/2+gap+sideReach,d.hawkBars and d.hawkWidth-62 or 0)
     local high=math.max(106,dy+top/2,sideReach/2)
     local low=math.max(sideReach/2,by+sub/2+(d.hawkBars and 12+2*(d.hawkHeight+d.hawkFont+3) or 0))
     local pad=12*k
@@ -274,7 +276,7 @@ function ns.CueGeometry(d,w,h,slots)
     local geometry={x=snap(x),y=snap(y,true),k=k,q=q,slots=count,side=sideReach,nx=nx,topSize=top,subSize=sub,top=dy,track=start,mana=start+(track and top+gap or 0),
         air=-start,sting=-d.mainSize/2-gap-d.stingSize/2,mark=d.mainSize/2+gap+side/2,
         burst=-by,first=-(count-1)*pitch/2,pitch=pitch,trueshot=(count-1)*pitch/2,
-        hawkY=-by-sub/2-9,hawkX=62-d.hawkWidth/2}
+        hawkY=-by-sub/2-(sub>0 and 10 or 9),hawkX=62-d.hawkWidth/2}
     return ns.HunterLayout(geometry,d,w,h,slots,hasAura)
 end
 function ns.CuePlace(frame,dx,dy,lane)
@@ -309,7 +311,7 @@ function ns.LayoutAlert(d,p)
     local x,y=960+p.x/p.k,540-p.y/p.k
     local top=y-math.max(p.nx>0 and p.top+p.topSize/2 or 0,d.mainSize/2,p.side/2)*z
     local wide=math.max(d.mainSize/2+d.cueSpacing+p.side,(p.nx*(p.topSize+d.cueSpacing)-d.cueSpacing)/2,
-        (p.slots*p.pitch-d.cueSpacing)/2)*z
+        (p.slots*p.pitch-ns.Layout.burstGap)/2)*z
     local low=y+math.max(p.slots>0 and -p.burst+p.subSize/2 or 0,d.mainSize/2,p.side/2)*z
     local issues={}
     if top<430 and low>290 and x+wide>1056 and x-wide<1146 then issues[#issues+1]="本人减益" end

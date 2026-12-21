@@ -3,7 +3,19 @@ local _,ns=...
 
 -- The three lane IDs are stable across classes. An item's index within
 -- its registered lane belongs to a single class and never drives rotation.
-local L={}
+-- Effective dimensions in joint mode. Legacy settings stay round-trippable.
+local L={burstSize=24,burstGap=3}
+function L.burstNote()
+    return "爆发技能与饰品统一为 "..L.burstSize.."，间距 "..L.burstGap.."。"
+end
+function L.mergeNote(p)
+    local row=p and p.lanes and p.lanes[2]
+    if row and #row.cells>=5 then return "使用 FRA 合并强调时，请预览末端饰品并按需移开整排。" end
+end
+function L.inBurst(key)
+    local cell=ns.cue and ns.cue.items[key]
+    return cell and cell.lane==2
+end
 ns.Layout=L
 local function sequence(n) return ("123456789"):sub(1,n) end
 local function perm(s,n)
@@ -120,6 +132,10 @@ function L.Plan(schema,m,sizes,p,d,w,h,barW,barH)
     local lanes,items={},{}
     p.lanes,p.items,p.seats=lanes,items,{}
     local changed=L.Custom(m,schema)
+    local W=ns.Watch
+    local cfg=W and W.prepare(schema,d,sizes)
+    local extended=cfg and (d.watch and d.watch~="" or sizes.aspect or sizes.rake)
+    changed=changed or extended and true or false
     p.custom=changed
     local half=d.mainSize/2
     p.mainHalf=half
@@ -129,10 +145,15 @@ function L.Plan(schema,m,sizes,p,d,w,h,barW,barH)
         items[k]=b
         return b
     end
+    if extended then
+        side,top=W.sides(cfg,d,sizes,include,p)
+        bottom=top
+    else
     if m.flip then p.sting,p.mark=p.mark,p.sting end
     if sizes[schema.sides[1]] then include(schema.sides[1],p.sting,0,d.stingSize,0) end
     if sizes[schema.sides[2]] then include(schema.sides[2],p.mark,0,d.stingSize,0) end
     if sizes[schema.sides[1]] or sizes[schema.sides[2]] then side=half+d.cueSpacing+d.stingSize end
+    end
     local limitX,limitY=w/2-12*p.k,h/2-12*p.k
     local q=p.q
     for seat=1,3 do
@@ -141,18 +162,36 @@ function L.Plan(schema,m,sizes,p,d,w,h,barW,barH)
         local row={id=i,seat=seat,free=v.free,cells={},w=0,h=0,x=0,y=0}
         lanes[i]=row
         local edge=0
-        for j=1,#v.order do
-            local k=spec.keys[tonumber(v.order:sub(j,j))]
+        local keys=extended and i<3 and W.lane(cfg,i,sizes)
+        local burst=i==2
+        local skills=0
+        for j=1,(keys and #keys or #v.order) do
+            local k=keys and keys[j] or spec.keys[tonumber(v.order:sub(j,j))]
             if sizes[k] then
-                local size=v.sizes[k]>0 and v.sizes[k] or sizes[k]
+                local size
+                if burst then
+                    size=L.burstSize
+                    if not (W and W.item(k)) then skills=skills+1 end
+                else
+                    size=v.sizes[k] or 0
+                    if keys and cfg[k].size>0 then size=cfg[k].size end
+                    if size==0 then
+                        size=keys and cfg[k].group~=W.spec(k)[3] and (d.topSize or 28) or sizes[k]
+                    end
+                end
                 edge=math.max(edge,size)
                 row.cells[#row.cells+1]=include(k,0,0,size,i)
             end
         end
-        local pitch=edge+(v.gap<0 and d.cueSpacing or v.gap)
+        local pitch=edge+(burst and L.burstGap or v.gap<0 and d.cueSpacing or v.gap)
         local span=math.max(0,#row.cells-1)*pitch
         local horizontal=v.axis==0
         local shift=v.dir*span/2
+        -- In centred horizontal mode keep the first skill positions fixed.
+        -- row.x is the centre of the entire occupied rectangle (incl. items).
+        if burst and horizontal and v.dir==0 and skills>0 and not row.free then
+            shift=(#row.cells-math.min(4,skills))*pitch/2
+        end
         row.w=edge+(horizontal and span or 0)
         row.h=edge+(horizontal and 0 or span)
         if spec.bar then row.w=barW;row.h=barH end
@@ -160,11 +199,14 @@ function L.Plan(schema,m,sizes,p,d,w,h,barW,barH)
         local cy=0
         if spec.bar and seat==3 then cx=62-barW/2 end
         local extra=seat==1 and 1 or seat==2 and 4 or 3
+        if seat==2 and burst and row.h>0 and horizontal then extra=5 end
+        if seat==3 and spec.bar and lanes[2] and lanes[2].seat==2 and lanes[2].h>0 and m[2].axis==0 then extra=4 end
         local base=seat==1 and top or bottom
+        if extended and (seat==1 or seat==2) then base=math.max(half,base-3) end
         if not changed then base=half end
         cy=(seat==1 and 1 or -1)*(base+d.cueSpacing+extra+row.h/2)
         if not changed and spec.bar then cy=p.hawkY-row.h/2 end
-        p.seats[seat]={x=0,y=cy,w=math.max(row.w,60),h=math.max(row.h,20)}
+        p.seats[seat]={x=row.h>0 and cx or 0,y=cy,w=math.max(row.w,60),h=math.max(row.h,20)}
         if row.free then
             -- Keep the lower dock above the bottom one even when empty.
             -- Reattaching this row must not make the lower two seats jump.

@@ -10,19 +10,10 @@ local labels={fillMode={smart="智能",safe="保守",off="关闭"},foodKind={eit
     runeFirst={demon="恶魔符文",dark="黑暗符文"},
     spec={auto="自动识别",bm="兽王",mm="射击",sv="生存"},
     targets={[0]="自动估算",[1]="强制单体",[3]="强制 3 个以上",[6]="强制 6 个以上"},
-    visibility={always="始终显示",target="有敌对目标时",combat="仅战斗中"},
     markReminder={off="关闭",priority="精英与首领",all="所有敌对目标"},
     trackingSide={right="主图标右侧",left="主图标左侧"},
     burstDirection={right="向右展开",left="向左展开"},
 }
-enums.burstVisibility={"combat","target","always"}
-labels.burstVisibility=labels.visibility
-enums.trackVisibility={"target","combat"}
-enums.stingVisibility=enums.trackVisibility
-labels.trackVisibility={target="有敌对目标时",combat="战斗中有敌对目标时"}
-labels.stingVisibility=labels.trackVisibility
-enums.trueshotVisibility={"both","combat","rest"}
-labels.trueshotVisibility={both="战斗内外",combat="仅战斗中",rest="仅脱战时"}
 ns.optionEnums=enums
 ------------------------------------------------------------------ positioning toolbar
 
@@ -37,6 +28,8 @@ function ns.BeginPositionEdit(previewOnly)
     snapshot=snapshot or {locked=d.locked}
     if previewOnly then return end
     if d.joint then snapshot.modules=ns.Layout.Copy(d.modules) end
+    snapshot.watch=d.watch or ""
+    snapshot.watchLegacy=d.watchLegacy==true
     snapshot.prepAuto=d.prepAuto==true
     snapshot.groupLayoutVersion=d.groupLayoutVersion
     snapshot.auxiliaryLayoutVersion=d.auxiliaryLayoutVersion
@@ -68,7 +61,7 @@ end
 function ns.RefreshEditControls()
     if not editBar and ns.preview then
         editBar=S.Panel(UIParent,"ForeverClassCueEditControls","window")
-        editBar:Hide();editBar:SetSize(374,36);editBar:SetPoint("TOP",UIParent,"TOP",0,-28)
+        editBar:Hide();editBar:SetSize(374,36);S.AnchorEditBar(editBar)
         editBar:SetFrameStrata("FULLSCREEN_DIALOG");editBar:SetClampedToScreen(true)
         editBar.done=S.Button(editBar,"保存并锁定",140,function()
             if ns.positioning then ns.FinishPreview() else ns.StartPositioning() end
@@ -76,7 +69,11 @@ function ns.RefreshEditControls()
         editBar.done:SetPoint("LEFT",editBar,"LEFT",6,0)
         editBar.settings=S.Button(editBar,"返回设置",112,function()
             if ns.Editor then ns.Editor.Close() end
-            if ns.OpenOptions() then ns.optionsView.showPage(3) end
+            if ns.OpenOptions() then
+                for i,title in ipairs(ns.cuePages) do
+                    if title=="外观" then ns.optionsView.showPage(i);break end
+                end
+            end
         end)
         editBar.settings:SetPoint("LEFT",editBar.done,"RIGHT",6,0)
         editBar.cancel=S.Button(editBar,"取消",98,ns.CancelPositionEdit)
@@ -94,7 +91,10 @@ function ns.RefreshEditControls()
         if ns.preview and editBar.lastCue~=ns.cue then
             editBar.lastCue=ns.cue
             local msg=ns.LayoutAlert(ns.db,ns.cue)
-            editBar.warning:SetText(msg:find("可能重叠",1,true) and msg or "")
+            local warn=msg:find("可能重叠",1,true) and msg or ""
+            local note=ns.Layout.mergeNote(ns.cue)
+            if note then warn=warn=="" and note or warn.."\n"..note end
+            editBar.warning:SetText(warn)
         end
         if ns.preview then
             local help=ns.editorHelp or (ns.positioning and (ns.cue and "拖动标题或主技能移动整组，右键打开模块设置" or "独立布局，可分别拖动") or "仅预览，点击编辑布局开始调整")
@@ -137,7 +137,7 @@ local refreshers={}          -- functions that make a control show the saved val
 local enableRules={}         -- { control, function returning whether it can be used now }
 local pages,navButtons={}, {}
 local currentPage=1          -- remembered for the session only
-local PAGE_TITLES={"循环","提醒","外观与位置","关于","配置方案"}
+local PAGE_TITLES=ns.cuePages
 
 -- About the width a text takes (13 pixels a Chinese character, 6.6 a Latin one), for the height of a row.
 local function textWidth(str)
@@ -261,8 +261,10 @@ end
 
 -- Whether a control can be used now: a layout control never in combat, and when() where given.
 local function rule(ctrl,layout,when,key)
-    if not layout and not when and not groupedFields[key] then return end
+    local reminder=ns.IsReminderField(key)
+    if not layout and not when and not groupedFields[key] and not reminder then return end
     enableRules[#enableRules+1]={ctrl,function()
+        if reminder and ns.ReminderLocked(key) then return false end
         if (layout or (ns.db.joint and groupedFields[key])) and Combat() then return false end
         return when==nil or when()==true
     end}
@@ -293,7 +295,14 @@ local function addSlider(cd,key,text,lo,hi,fmt,layout,when,scale,step)
     scale=scale or 1
     local row=labelRow(cd,text,SLIDER_W+8+VALUE_W)
     local c=S.Slider(row,{lo=lo,hi=hi,step=step or 1,w=SLIDER_W,valueW=VALUE_W,fmt=fmt,scroll=cd.page.scroll,
-        get=function() return ns.db[key]/scale end,set=function(v)
+        get=function()
+            if ns.db.joint then
+                if key=="burstSize" then return ns.Layout.burstSize end
+                if key=="trueshotSize" then return ns.IconSide("trueshot",ns.Layout.burstSize) end
+                if key=="burstSpacing" then return ns.Layout.burstGap end
+            end
+            return ns.db[key]/scale
+        end,set=function(v)
             ns.SetOption(key,scale==1 and v or math.floor(v*scale+.5))
         end})
     c:SetPoint("RIGHT",row,"RIGHT",-12,0)
@@ -353,7 +362,8 @@ end
 local function buildRotation(pg)
     local cd=pg.section()
     addToggle(cd,"enabled","启用所有提示（不控制诊断记录）")
-    addDropdown(cd,"visibility","主技能和射程提示显示条件")
+    ns.DefaultTiming(cd,controls,refreshers)
+    addNote(cd,"主技能和射程提示使用默认条件。单独调整图标请到「监控与布局」。")
     addDropdown(cd,"spec","专精")
     addDropdown(cd,"targets","目标数量")
     addNote(cd,"自动估算无法判断敌人间距。按键设置中可绑定「切换临时单体锁定」，或输入 /fcc toggle。再次切换恢复原模式。")
@@ -381,8 +391,6 @@ end
 
 local function buildReminders(pg)
     local cd=pg.section("团本战斗")
-    addToggle(cd,"airCombat","缺少风之优雅时显示图标（含小怪）")
-    addToggle(cd,"airGlow","风之优雅图标发光",true,function() return ns.db.airCombat end)
     addSlider(cd,"airSize","风之优雅图标大小",20,80,"%d px",true,function() return ns.db.airCombat end)
     addNote(cd,"团内有在线且存活的萨满时检查。图标表示未受益，可能是走出范围或没有放图腾。")
     cd=pg.section("开怪准备")
@@ -405,35 +413,17 @@ local function buildReminders(pg)
     addToggle(cd,"checkKings","王者祝福")
     addToggle(cd,"checkPack","兽群领袖")
     addNote(cd,"王者祝福和兽群领袖仅在本团脱战时获得过才检查。无法确认的项目可用 /fcc buffs 查看。")
-    cd=pg.section("爆发")
-    addToggle(cd,"cooldowns","显示爆发提醒")
-    local function burstOn() return ns.db.cooldowns end
-    addDropdown(cd,"burstVisibility","爆发显示条件",false,burstOn)
-    addNote(cd,"默认仅在战斗中显示。需要开怪前提示时，可选择「有敌对目标时」或「始终显示」。")
-    local burstText={berserking="狂暴",rapid="急速射击",wrath="狂野怒火"}
-    for _,spell in ipairs(ns.burstOrder) do
-        addToggle(cd,ns.burstOption[spell],burstText[spell],false,function()
-            return ns.db.cooldowns==true and ns.known~=nil and ns.known[spell]~=nil
-        end)
-    end
-    addToggle(cd,"burstGlow","就绪时发光",false,burstOn)
-
     cd=pg.section("猎人印记")
     local markOn=function() return ns.db.markReminder~="off" end
-    addDropdown(cd,"markReminder","提醒范围")
-    addToggle(cd,"markOut","本人和目标均脱战时提醒",false,markOn)
-    addToggle(cd,"markInCombat","本人或目标在战斗中时提醒",false,markOn)
+    local scope=addDropdown(cd,"markReminder","提醒范围",false,markOn)
+    scope.o.values=function()return {"priority","all"} end
     addSlider(cd,"markLead","印记到期前提醒，0 为关闭",0,15,"%d 秒",false,markOn)
     addToggle(cd,"markOnce","已上印记后，本场战斗切换目标不再提醒",false,markOn)
-    addToggle(cd,"markGlow","缺失且可施放时发光",false,markOn)
-    addNote(cd,"缺失与将到期分开显示。只有能直接读取剩余时间时才提示将到期，不发光。战斗状态不明时按战斗处理。")
+    addNote(cd,"在「监控与布局」开启印记。将到期时只显示可确认的倒计时，不发光。")
 
     cd=pg.section("毒蛇钉刺")
-    addToggle(cd,"stingEnabled","显示毒蛇钉刺")
     local function stingOn() return ns.db.stingEnabled end
-    addDropdown(cd,"stingVisibility","钉刺显示条件",false,stingOn)
     addToggle(cd,"stingIdle","无需补钉刺时保留灰色图标",false,stingOn)
-    addToggle(cd,"stingGlow","需要补钉刺时发光",false,stingOn)
     addSlider(cd,"stingRefreshTime","预计存活时间下限，秒",1,60,"%d 秒",false,stingOn)
     addToggle(cd,"stingOpening","无法估算存活时间时参考开怪血量",false,stingOn)
     addNumber(cd,"stingOpeningHealth","开怪血量下限",function() return ns.db.stingEnabled and ns.db.stingOpening==true end)
@@ -471,20 +461,11 @@ local function buildReminders(pg)
     addSlider(cd,"runeHealth","符文最低生命值比例",70,100,"%d%%",false,runeOn)
     addNote(cd,"仅在团本首领战中提醒。")
 
-    cd=pg.section("强化追踪")
-    addToggle(cd,"trackingReminder","提示当前目标所需的追踪")
-
-    addDropdown(cd,"trackVisibility","追踪显示条件",false,function() return ns.db.trackingReminder end)
-    cd=pg.section("强击光环")
-    addToggle(cd,"trueshotReminder","缺少强击光环时提醒")
-    local function auraOn() return ns.db.trueshotReminder end
-    addDropdown(cd,"trueshotVisibility","强击光环显示条件",false,auraOn)
-    addToggle(cd,"trueshotGlow","缺少强击光环时发光",true,auraOn)
-    addNote(cd,"已学习时生效，脱战休息时不提醒。统一布局中随主技能定位，独立布局中可单独拖动。")
 end
 
 local function buildLook(pg)
     local cd=pg.section()
+    ns.MotionSetting(cd,controls,refreshers)
     local row=cd.row(44)
     local function layoutButton(name,text,w,fn,after)
         local b=S.Button(row,text,w,fn)
@@ -526,23 +507,24 @@ local function buildLook(pg)
     addNote(cd,"统一布局中拖动主技能移动整组，拖动模块手柄换位，拖动图标调整顺序。右键可独立显示模块。恢复默认布局会影响共用此方案的角色。")
     local function joint() return ns.db.joint end
     local hint=addNote(cd,"",joint,"GameFontHighlightSmall",3)
-    refreshers[#refreshers+1]=function() hint:SetText(ns.LayoutAlert(ns.db,ns.cue)) end
+    refreshers[#refreshers+1]=function() hint:SetText(ns.LayoutAlert(ns.db,ns.cue).."\n"..(ns.Layout.mergeNote(ns.cue) or "")) end
     addSlider(cd,"jointScale","统一布局缩放",70,140,"%d%%",true,joint)
-    addSlider(cd,"cueSpacing","统一布局间距",4,12,"%d",true,joint)
+    addSlider(cd,"cueSpacing","基础间距（不含爆发栏）",4,12,"%d",true,joint)
+    addNote(cd,ns.Layout.burstNote().."爆发栏外可单独调节大小。",joint)
 
     cd=pg.section()
     addSlider(cd,"mainSize","主图标大小",24,160,"%d px",true)
     addSlider(cd,"previewFontSize","等待数字字号",10,48,"%d px",true,function() return ns.db.previewNumbers end)
-    addSlider(cd,"burstSize","爆发图标大小",12,96,"%d px",true,function() return ns.db.cooldowns end)
+    addSlider(cd,"burstSize","爆发大小（独立布局）",12,96,"%d px",true,function() return not ns.db.joint and ns.db.cooldowns end)
     addSlider(cd,"burstSpacing","爆发栏间距",0,40,"%d px",true,function() return not ns.db.joint and ns.db.cooldowns end)
     addDropdown(cd,"burstDirection","爆发栏展开方向",true,function() return not ns.db.joint end)
     addSlider(cd,"stingSize","钉刺大小（统一布局同步印记）",16,128,"%d px",true,function() return ns.db.stingEnabled or (ns.db.joint and ns.db.markReminder~="off") end)
-    addSlider(cd,"trueshotSize","强击光环图标大小",16,128,"%d px",true,function() return ns.db.trueshotReminder end)
+    addSlider(cd,"trueshotSize","强击大小（独立布局）",16,128,"%d px",true,function() return not ns.db.joint and ns.db.trueshotReminder end)
     addSlider(cd,"manaSize","补蓝图标大小",24,72,"%d px",true,function() return ns.db.manaPotion or ns.db.manaRune end)
     addSlider(cd,"manaGap","补蓝图标与主图标间距",0,80,"%d px",true,function() return not ns.db.joint and (ns.db.manaPotion or ns.db.manaRune) end)
     addSlider(cd,"trackingSize","追踪图标大小",16,64,"%d px",true,function() return ns.db.trackingReminder end)
     addDropdown(cd,"trackingSide","追踪图标位置",true,function() return not ns.db.joint and ns.db.trackingReminder end)
-    addNote(cd,"雄鹰和自动射击计时条的长度、粗细、文字大小在「提醒」页调整。")
+    addNote(cd,"雄鹰和自动射击计时条的长度、粗细、文字大小在「职业设置」页调整。")
 end
 
 local function buildAbout(pg)
@@ -570,7 +552,7 @@ local function buildAbout(pg)
     addNote(cd,"自动射击计时条，对目标数量自动估算、主图标公共冷却显示和毒蛇钉刺补放规则的调整，以及「没弹药」和「射击不可用」两种文字提示、特效法力药水提醒和生存专精尚未在游戏内实测。")
 
     cd=pg.section()
-    addNote(cd,"诊断记录独立于提示开关。新安装默认关闭，排查问题时可开启。")
+    addNote(cd,"猎人专项诊断默认关闭。通用记录见本页下方的「本角色战斗记录」。")
     addToggle(cd,"probe","记录数据可读性、主图标变化、出手顺序、自动射击间隔、雄鹰栏位变化和目标分类，不保存名字")
 
     cd=pg.section()
@@ -656,7 +638,13 @@ local function build()
     close:SetPoint("TOPRIGHT",win,"TOPRIGHT",-4,-2)
     win.top,win.title,win.version,win.close=top,title,version,close
 
-    local builders={buildRotation,buildReminders,buildLook,buildAbout,function(pg) ns.BuildProfiles(pg,addNote,refreshers) end}
+    local builders={buildRotation,function(pg)
+        local card=pg.section()
+        addToggle(card,"cooldowns","启用爆发技能和主动饰品")
+
+        ns.BuildWatch(pg,addNote,refreshers)
+    end,buildReminders,buildLook,function(pg) ns.BuildProfiles(pg,addNote,refreshers) end,
+    function(pg) buildAbout(pg);ns.BuildTrace(pg,addNote,refreshers) end}
     for i,builder in ipairs(builders) do
         local pg=newPage(i)
         pages[i]=pg
@@ -677,8 +665,8 @@ end
 -- Makes the window show the saved settings. It only reads: the controls are painted, nothing is written.
 function ns.RefreshOptions()
     if not win or not ns.db then return end
-    if ns.resetArmed and currentPage~=4 and win:IsShown() then
-        showPage(4,true)      -- armed from outside (/fcc reset): the confirm button must be in view
+    if ns.resetArmed and currentPage~=6 and win:IsShown() then
+        showPage(6,true)      -- armed from outside (/fcc reset): the confirm button must be in view
         return
     end
     for i=1,#refreshers do refreshers[i]() end

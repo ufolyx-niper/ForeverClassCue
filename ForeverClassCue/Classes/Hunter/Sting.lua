@@ -146,9 +146,13 @@ local function CheckLegacy()
     end
 end
 local function Place(frame)
-    if ns.cue then ns.CuePlace(frame,ns.cue.sting,0);return end
+    if ns.cue then
+        local c=ns.cue.items.sting
+        ns.CuePlace(frame,c and c.x or ns.cue.sting,c and c.y or 0,c and c.lane)
+        return
+    end
     frame:SetScale(1)
-    local size=ns.db.stingSize*1.4 -- Reserve glow overhang even when disabled; toggles do not nudge the anchor.
+    local size=ns.IconSide("sting",ns.db.stingSize)*1.4 -- Reserve glow overhang even when disabled; toggles do not nudge the anchor.
     local mx=math.max(0,(UIParent:GetWidth()-size)/2)
     local my=math.max(0,(UIParent:GetHeight()-size)/2)
     frame:ClearAllPoints()
@@ -157,11 +161,11 @@ end
 function ns.UpdateStingPreview()
     local editing=ns.preview==true and not ns.LayoutLockedByCombat()
     preview:SetShown(editing and ns.db.stingEnabled and not ns.stingConflict)
-    ns.SetGlow(preview,editing and ns.db.stingEnabled and not ns.stingConflict and ns.db.stingGlow,ns.db.stingSize)
+    ns.SetGlow(preview,editing and ns.db.stingEnabled and not ns.stingConflict and ns.db.stingGlow,ns.IconSide("sting",ns.db.stingSize),"sting")
     preview:EnableMouse(editing and not ns.db.locked)
     anchor:SetShown(not editing)
     if not ns.LayoutLockedByCombat() and not dragging then
-        preview:SetSize(ns.db.stingSize,ns.db.stingSize);Place(preview)
+        preview:SetSize(ns.IconSide("sting",ns.db.stingSize),ns.IconSide("sting",ns.db.stingSize));Place(preview)
     end
 end
 function ns.StopStingDrag(save)
@@ -185,14 +189,14 @@ preview:SetScript("OnDragStop",function() ns.StopStingDrag(true) end)
 local function ApplySettings()
     if not ns.LayoutLockedByCombat() then
         -- Keep the native 44/45/1 clipping geometry fixed; size is scale-only.
-        root:SetScale(ns.db.stingSize / ICON_SIZE);Place(anchor)
+        root:SetScale(ns.IconSide("sting",ns.db.stingSize) / ICON_SIZE);Place(anchor)
         ns.stingLayoutPending=false
     else
         ns.stingLayoutPending=true
     end
     ns.UpdateStingPreview()
     if neutral then neutral:SetShown(ns.db.stingIdle) end
-    for _,frame in ipairs(highlights) do ns.SetGlow(frame,ns.db.stingGlow,ICON_SIZE) end
+    for _,frame in ipairs(highlights) do ns.SetGlow(frame,ns.db.stingGlow,ICON_SIZE,"sting") end
     if RefreshTarget then RefreshTarget() end
 end
 function ns.ApplySting()
@@ -212,7 +216,7 @@ local function NewIcon(parent)
 end
 
 NewIcon(preview)
-ns.CreateGlow(preview,ns.db.stingSize)
+ns.CreateGlow(preview,ns.IconSide("sting",ns.db.stingSize))
 
 local function NewAuraContainer()
     local container = CreateFrame("AuraContainer", nil, root, "CustomAuraContainerTemplate")
@@ -442,8 +446,7 @@ end
 
 RefreshTarget = function()
     local alive=UnitIsDeadOrGhost("player")
-    local combat=UnitAffectingCombat("player")
-    local visible=ns.db.stingVisibility~="combat" or (not IsSecret(combat) and combat==true)
+    local visible=ns.Visibility.open(ns.db,"sting",ns.Visibility.context())
     root:SetShown(initialized==true and not unsupported and not ns.stingConflict and ns.db.enabled
         and ns.db.stingEnabled and ns.known.sting~=nil and visible
         and not IsSecret(alive) and alive==false and TargetIsAttackable())

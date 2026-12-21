@@ -38,7 +38,10 @@ boot:SetScript("OnEvent",function(self,event)
     if event~="PLAYER_LOGIN" or ns.launched then return end
     ns.launched=true
     local ok,started=pcall(function()
-        return ns.Prepare() and ns.StartClass and ns.StartClass()
+        if not ns.Prepare() then return false end
+        if ns.Record then pcall(ns.Record.start) end
+        if ns.ClassAdapter then return ns.StartLive(ns.ClassAdapter) end
+        return ns.StartClass and ns.StartClass()
     end)
     if not ok then
         ns.lastError=true
@@ -49,6 +52,7 @@ boot:SetScript("OnEvent",function(self,event)
 end)
 SLASH_FOREVERCLASSCUE1="/fcc"
 SlashCmdList.FOREVERCLASSCUE=function(message)
+    if ns.started and ns.Record and ns.Record.command(message) then return end
     if ns.started and ns.Command then ns.Command(message)
-    else print("Forever Class Cue 首版 仅支持猎人。") end
+    else print("Forever Class Cue 当前职业或客户端未启用，请确认版本和加载状态。") end
 end

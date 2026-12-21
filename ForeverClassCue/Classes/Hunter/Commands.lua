@@ -29,6 +29,9 @@ end
 function ns.Command(message)
     if not ns.db then Say("需要 Forever 客户端上的猎人角色。");return end
     local cmd,arg=message:lower():match("^%s*(%S*)%s*(.-)%s*$")
+    if ns.preview and (cmd=="burst" or cmd=="hide" or cmd=="show") then
+        Say("先保存或取消布局，再改提醒");return
+    end
     if cmd=="" or cmd=="config" or cmd=="options" then
         if ns.LayoutLockedByCombat() then Say("请脱战后打开设置。");return end
         if ns.OpenOptions then ns.OpenOptions() end;return

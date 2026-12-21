@@ -35,11 +35,27 @@ function P.Blocked()
     return not P.current or ns.preview or ns.LayoutLockedByCombat()
 end
 
+-- Remember switch choices per profile even when the corresponding
+-- feature is off. Inactive local preferences do not change shared strings.
+local function remember(dst,src)
+    if adapter.class=="HUNTER" then
+        dst.priorMark=src.priorMark=="all" and "all" or "priority"
+        dst.priorMana=(src.priorMana==1 or src.priorMana==2) and src.priorMana or 3
+    elseif adapter.class=="SHAMAN" then
+        dst.priorShield=(src.priorShield=="water" or src.priorShield=="lightning") and src.priorShield or "auto"
+    end
+end
 local function snapshot(profile,d)
     local classes=tab(profile.classes)
     local c=tab(classes[adapter.class])
     local mode=d.joint and "jointLayout" or "freeLayout"
     local positions,common={},{}
+    local prior=tab(profile.layout)
+    if adapter.preserveExtras and prior.version==1 then common=clone(prior.values) end
+    c.display=ns.Visibility.encode(d)
+    c.watch=ns.Watch.valid(d.watch,adapter.class) and d.watch or nil
+    remember(c,d)
+    c.watchLegacy=d.watchLegacy==true
     c.values={}
     for _,k in ipairs(adapter.keys) do
         if d.joint and shared[k] then common[k]=d[k]
@@ -51,6 +67,10 @@ local function snapshot(profile,d)
         c.iconLayout=icons
         profile.layout={modules=modules,version=1,preset="joint",anchor="CENTER",prepAnchor="TOPLEFT",
             prepRevision=2,prepAuto=d.prepAuto==true,values=common}
+        if adapter.preserveExtras and prior.version==1 then
+            profile.layout.prepRevision=prior.prepRevision
+            profile.layout.prepAuto=prior.prepAuto
+        end
     end
     c[mode]=positions
     classes[adapter.class]=c
@@ -77,7 +97,7 @@ local function restore(profile,override)
     -- Only an unversioned 1.0.0 pair can represent the old default.
     -- Imports pass through snapshot first, with explicit absolute insets.
     local auto=false
-    if joint then
+    if joint and not adapter.preserveExtras then
         local hasX,hasY=adapter.valid("prepX",common.prepX),adapter.valid("prepY",common.prepY)
         local original=layout.prepRevision==nil and common.prepX==130 and common.prepY==255
         auto=original or (not hasX and not hasY) or (layout.prepRevision==2 and layout.prepAuto==true)
@@ -89,7 +109,12 @@ local function restore(profile,override)
     d.joint=joint
     local result=adapter.normalize(d)
     result.prepAuto=auto
-    if joint then result.modules=L.Load(layout.modules,c.iconLayout) end
+    local jointModules=L.Load(layout.modules,c.iconLayout)
+    if joint then result.modules=jointModules end
+    remember(result,c)
+    result.display=ns.Visibility.decode(c.display)
+    if ns.Watch.valid(c.watch,adapter.class) then result.watch=c.watch end
+    result.watchLegacy=c.watchLegacy==true or (c.watchLegacy==nil and L.Custom(jointModules))
     return result
 end
 
@@ -106,7 +131,8 @@ function P.Load(schema)
     local chosen=validName(store.selected)
     P.current=type(names[chosen])=="table" and chosen or DEFAULT
     store.selected=P.current
-    local d=restore(names[P.current])
+    local profile=names[P.current]
+    local d=restore(profile)
     d.probe=store.probe==true
     return d
 end
@@ -114,7 +140,7 @@ end
 function P.Save()
     if not P.current or not ns.started or not ns.db or ns.preview then return false end
     snapshot(names[P.current],ns.db)
-    store.probe=ns.db.probe==true
+    if not adapter.preserveExtras then store.probe=ns.db.probe==true end
     return true
 end
 
@@ -190,6 +216,10 @@ function P.Export()
         if not extra then return nil,changed end
         if changed then base="FCC3~"..extra.."~"..base end
     end
+    local watch=ns.Watch.export(ns.db)
+    if watch then base="FCC4~"..watch.."~"..base end
+    local display=ns.Visibility.encode(ns.db)
+    if display then base="FCC5~"..display.."~"..base end
     if #base<=8192 then return base end
 end
 local function readFields(body,keys,data)
@@ -216,6 +246,18 @@ local function parse(text)
     if type(text)~="string" or #text>8192 then return end
     text=text:match("^%s*(.-)%s*$")
     local data={}
+    local display
+    if text:sub(1,5)=="FCC5~" then
+        local values,inner=text:match("^FCC5~([^~]+)~(.+)$")
+        display=ns.Visibility.decode(values)
+        if not display then return end
+        text=inner
+    end
+    local watch
+    if text:sub(1,5)=="FCC4~" then
+        watch,text=text:match("^FCC4~([^~]+)~(.+)$")
+        if not text or not ns.Watch.valid(watch,adapter.class) then return end
+    end
     if text:sub(1,5)=="FCC3~" then
         local extra,inner=text:match("^FCC3~([^~]+)~(.+)$")
         if not inner or not adapter.extension or not readFields(extra,adapter.extension,data) then return end
@@ -241,6 +283,15 @@ local function parse(text)
         if not d.joint then return end
         d.modules=modules;d.prepAuto=prep
     end
+    d.display=display
+    d.watch=watch
+    if adapter.class=="HUNTER" and display then
+        local cfg=ns.Watch.read(d)
+        for _,key in ipairs({"item1","item2"}) do
+            if display[key.."Look"] and cfg[key].id==0 then return end
+        end
+    end
+    d.watchLegacy=not watch and L.Custom(d.modules)
     return d
 end
 function P.Inspect(text)

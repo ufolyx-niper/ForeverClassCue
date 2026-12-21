@@ -1,21 +1,37 @@
 ## Interface: 16001
 ## Title: Forever Class Cue
-## Notes: Next shot and cooldown cues for all three hunter specs in WoW Forever
-## Notes-zhCN: 猎人三系技能推荐、冷却与职业提醒。输入 /fcc 打开设置。
+## Notes: Next ability cues for Hunter, Shaman, Paladin and Druid. Manual play only.
+## Notes-zhCN: 猎人、萨满、圣骑士和德鲁伊的技能推荐与状态提醒。输入 /fcc 打开设置。
 ## Author: ufolyx-niper
-## Version: 1.2.0
+## Version: 1.3.0
+## X-FCC-Channel: release
 ## SavedVariables: ForeverClassCueAccount
-## SavedVariablesPerCharacter: ForeverClassCueCharacter, FCCHawkState, FCCProbe, FCCSniperProbe
+## SavedVariablesPerCharacter: ForeverClassCueCharacter, FCCHawkState, FCCProbe, FCCSniperProbe, FCCCombatLog
 Core/GameRead.lua
+Core/CombatLog.lua
 Core/Router.lua
 Core/CueCore.lua
+Core/NextAction.lua
 Core/SharedCooldown.lua
+Core/CombatSession.lua
+Core/CombatDriver.lua
+Core/Recovery.lua
+Core/Forecast.lua
+Core/LiveRead.lua
 UI/Skin.lua
 UI/Glow.lua
 Core/Layout.lua
+Core/Watch.lua
+Core/Visibility.lua
+UI/WatchIcons.lua
+UI/WatchOptions.lua
 Core/Profiles.lua
 UI/Profiles.lua
 UI/LayoutEditor.lua
+Core/LiveProfile.lua
+UI/LiveHUD.lua
+UI/LiveOptions.lua
+Core/LiveHost.lua
 Classes/Hunter/Preset.lua
 Classes/Hunter/Layout.lua
 Classes/Hunter/Cast.lua
@@ -43,3 +59,17 @@ Classes/Hunter/Options.lua
 Classes/Hunter/Mana.lua
 Classes/Hunter/Probe.lua
 Classes/Hunter/SniperProbe.lua
+Classes/Druid/Data.lua
+Classes/Druid/Sense.lua
+Classes/Druid/Session.lua
+Classes/Druid/Decision.lua
+Classes/Druid/Live.lua
+Classes/Paladin/Data.lua
+Classes/Paladin/Session.lua
+Classes/Paladin/Policy.lua
+Classes/Paladin/Live.lua
+Classes/Shaman/Data.lua
+Classes/Shaman/Book.lua
+Classes/Shaman/Ledger.lua
+Classes/Shaman/Policy.lua
+Classes/Shaman/Live.lua

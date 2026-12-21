@@ -76,7 +76,7 @@ end
 local function Place(frame)
     if ns.cue then
         local c=ns.cue.items.trueshot
-        ns.CuePlace(frame,c and c.x or ns.cue.trueshot,c and c.y or ns.cue.burst,2)
+        ns.CuePlace(frame,c and c.x or ns.cue.trueshot,c and c.y or ns.cue.burst,c and c.lane or 2)
         return
     end
     frame:SetScale(1)
@@ -101,21 +101,34 @@ local function Build()
 end
 
 local Known=ns.KnowsTrueshot
+local lastTarget
 local function Refresh()
     local dead = UnitIsDeadOrGhost("player")
     local okRest, resting = pcall(IsResting)
     resting = okRest and not IsSecret(resting) and resting == true
-    local mode=ns.db.trueshotVisibility
-    local permitted=mode=="both" or (mode=="combat" and combat==true) or (mode=="rest" and combat==false)
+    local context=ns.Visibility.context()
+    lastTarget=context.target
+    context.inCombat=combat
+    local permitted=ns.Visibility.open(ns.db,"trueshot",context)
     root:SetShown(permitted and initialized == true and not unsupported and ns.db.enabled and ns.db.trueshotReminder
         and known == true and (combat == true or not resting) and not IsSecret(dead) and dead == false)
 end
 ns.RefreshTrueshotVisibility=Refresh
+-- Reuse the periodic hunter sample. A dead target may remain selected
+-- without a target-change event. Do not rebind the native container.
+function ns.SyncTrueshotTarget(target)
+    if target~=lastTarget and ns.db.trueshotReminder then
+        local mode=ns.Visibility.mode(ns.db,"trueshot")
+        if mode=="target" or mode=="follow" then
+            if not pcall(Refresh) then root:Hide();lastTarget=nil end
+        end
+    end
+end
 function ns.UpdateTrueshotPreview()
     local editing = ns.preview == true and not ns.LayoutLockedByCombat()
     local on = editing and ns.db.trueshotReminder and (not ns.cue or known==true)
     preview:SetShown(on)
-    ns.SetGlow(preview, on and ns.db.trueshotGlow, ns.IconSide("trueshot",ns.db.trueshotSize))
+    ns.SetGlow(preview, on and ns.db.trueshotGlow, ns.IconSide("trueshot",ns.db.trueshotSize),"trueshot")
     preview:EnableMouse(editing and not ns.db.locked)
     anchor:SetShown(not editing)
     if not ns.LayoutLockedByCombat() and not dragging then
@@ -155,7 +168,7 @@ function ns.ApplyTrueshot()
             -- Fixed clip geometry; the size setting is scale only.
             root:SetScale(ns.IconSide("trueshot",ns.db.trueshotSize) / ICON_SIZE);Place(anchor)
         end
-        if ask then ns.SetGlow(ask, ns.db.trueshotGlow, ICON_SIZE) end
+        if ask then ns.SetGlow(ask, ns.db.trueshotGlow, ICON_SIZE,"trueshot") end
         ns.UpdateTrueshotPreview()
         Refresh()
     end)
@@ -175,10 +188,14 @@ local events = CreateFrame("Frame")
 ns.trueshotEvents = events
 for _, event in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED",
     "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "CHARACTER_POINTS_CHANGED", "PLAYER_DEAD", "PLAYER_ALIVE",
-    "PLAYER_UNGHOST", "PLAYER_UPDATE_RESTING", "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED"}) do
+    "PLAYER_UNGHOST", "PLAYER_UPDATE_RESTING", "PLAYER_TARGET_CHANGED", "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED"}) do
     pcall(events.RegisterEvent, events, event)
 end
 events:SetScript("OnEvent", function(_, event)
+    if event=="PLAYER_TARGET_CHANGED" then
+        if not pcall(Refresh) then root:Hide() end
+        return
+    end
     pcall(function()
         if event == "PLAYER_REGEN_DISABLED" then combat = true;Refresh();return end
         if event == "PLAYER_REGEN_ENABLED" then combat = false end

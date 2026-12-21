@@ -3,7 +3,8 @@ local _,ns=...
 
 -- All controls are allocated lazily, only while editing out of combat.
 local S,L=ns.Skin,ns.Layout
-local E={}
+local W,targets=ns.Watch,{}
+local E={targets=targets}
 ns.Editor=E
 local canvas,menu,ghost,title,outline,gear
 local tools,buttons,highlights={},{},{}
@@ -54,6 +55,7 @@ local function showMenu(id,key)
 end
 local function stop()
     drag=nil
+    for _,b in ipairs(targets) do b:Hide() end
     if ghost then ghost:Hide();ghost:SetScript("OnUpdate",nil) end
     for _,f in ipairs(highlights) do f:Hide() end
 end
@@ -69,6 +71,20 @@ local function hover()
     local mx,my=mouse()
     local x,y=(mx-p.x)/p.q,(my-p.y)/p.q
     local kind,at,b=L.Destination(p,drag,x,y)
+    if drag.key then
+        for k,cell in pairs(p.items) do
+            if W.spec(k) and math.abs(cell.x-x)<=cell.size/2 and math.abs(cell.y-y)<=cell.size/2 then
+                kind,at,b="icon",k,cell
+                break
+            end
+        end
+        for g,hit in ipairs(targets) do
+            if math.abs(x-hit.x)<31 and math.abs(y-hit.y)<13 then
+                kind,at,b="lane",g,hit
+                break
+            end
+        end
+    end
     if kind=="free" then x=x+drag.ox;y=y+drag.oy end
     drag.kind,drag.at,drag.x,drag.y=kind,at,x,y
     local size=b and b.size
@@ -78,9 +94,10 @@ local function hover()
     if kind~=drag.last or at~=drag.lastAt then
         drag.last,drag.lastAt=kind,at
         local action=kind=="icon" and ("换到「"..ns.layoutSchema.names[at].."」的位置")
+            or kind=="lane" and ("移至"..W.groups[at])
             or kind=="dock" and ("移到"..({"上排","下排","底排"})[at])
             or kind=="free" and "独立显示" or "松开取消"
-        help(action..(drag.key and " · 仅改变本职业图标顺序" or " · 同方案所有职业"))
+        help(action..(drag.key and " · 仅调整本职业图标" or " · 同方案所有职业"))
         ghost.edge.Set(kind=="cancel" and S.C.warn or S.C.accent)
     end
 end
@@ -92,7 +109,18 @@ local function start(id,key)
     if not r then return end
     local mx,my=mouse()
     drag={id=id,key=key,ox=r.x-(mx-p.x)/p.q,oy=r.y-(my-p.y)/p.q,w=r.w or r.size,h=r.h or r.size}
-    if not key then
+    if key then
+        local w,h=UIParent:GetWidth()/2/p.q,UIParent:GetHeight()/2/p.q
+        local cx=L.Limit(p.x/p.q,-w+138,w-138)-p.x/p.q
+        local y=p.y/p.q+p.bounds.top+58
+        if y>h-18 then y=p.y/p.q-p.bounds.bottom-40 end
+        y=L.Limit(y,-h+18,h-18)-p.y/p.q
+        for g,f in ipairs(targets) do
+            f.x,f.y,f.w,f.h=cx+(g-2.5)*67,y,62,26
+            f:ClearAllPoints()
+            f:SetPoint("CENTER",UIParent,"CENTER",p.x/p.q+f.x,p.y/p.q+y);f:Show()
+        end
+    else
         for i,seat in ipairs(p.seats) do
             local f=highlights[i]
             f:SetSize(seat.w,seat.h);point(f,p,0,seat.x,seat.y);f:Show()
@@ -108,7 +136,14 @@ function E.FinishDrag()
     stop()
     if not d then return end
     local m,p=current(),ns.cue
-    if d.kind=="icon" then L.Swap(m,d.id,d.key,d.at)
+    if d.kind=="lane" or d.kind=="icon" and (p.items[d.key].lane~=p.items[d.at].lane
+        or ns.db.watch and ns.db.watch~="" or p.items.rake or p.items.aspect) then
+        local ok,why
+        if d.kind=="lane" then ok,why=W.move(d.key,d.at)
+        else ok,why=W.swap(d.key,d.at) end
+        help(ok and "已调整，保存并锁定后生效" or why)
+        return
+    elseif d.kind=="icon" then L.Swap(m,d.id,d.key,d.at)
     elseif d.kind=="dock" then L.Dock(m,d.id,d.at)
     elseif d.kind=="free" then L.Detach(m,d.id,(p.x+d.x*p.q)/p.k,(p.y+d.y*p.q)/p.k) end
     refresh(nil)
@@ -124,7 +159,7 @@ local function wire(f,id,key)
     f:SetScript("OnDragStart",function() start(id,key) end)
     f:SetScript("OnDragStop",E.FinishDrag)
     f:SetScript("OnClick",function(_,which)
-        if which=="RightButton" or not key then showMenu(id,key) end
+        if which=="RightButton" or not key then showMenu(key and ns.cue.items[key] and ns.cue.items[key].lane or id,key) end
     end)
     tip(f,key and ("拖动"..ns.layoutSchema.names[key].."调整顺序 · 仅本职业，右键设置")
         or ("拖动"..label(id).."换位或拖出 · 同方案所有职业，点击设置"))
@@ -165,6 +200,15 @@ local function init()
     for _,k in ipairs(ns.layoutSchema.sides) do buttons[k]=hit(0,k) end
     for i,spec in ipairs(ns.layoutSchema.rows) do
         for _,k in ipairs(spec.keys) do buttons[k]=hit(i,k) end
+    end
+    for _,def in ipairs(W.list()) do
+        local key=def[1]
+        ns.layoutSchema.names[key]=ns.layoutSchema.names[key] or def[2]
+        if not buttons[key] then buttons[key]=hit(0,key) end
+    end
+    for g,text in ipairs(W.groups) do
+        local f=S.Button(canvas,text,62,nil,26)
+        f:EnableMouse(false);f:Hide();targets[g]=f
     end
     ghost=edge(canvas,1);ghost:SetFrameLevel(canvas:GetFrameLevel()+12)
     menu=S.Panel(UIParent,nil,"window");menu:Hide();menu:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -226,7 +270,9 @@ function E.Menu()
         end
     end
     button("切换模块   "..label(id).."  ›",function()
-        selected=(id+1)%(4+#(ns.layoutSchema.extras or {}));selectedKey=nil;armed=nil;E.Menu()
+        selected=(id+1)%(4+#(ns.layoutSchema.extras or {}))
+        if ns.layoutSchema.rows[selected] and ns.layoutSchema.rows[selected].empty then selected=0 end
+        selectedKey=nil;armed=nil;E.Menu()
     end)
     local function grow(field,caption)
         local value=ns.db[field]
@@ -234,6 +280,28 @@ function E.Menu()
             button((step<0 and "减小" or "增大")..caption.."   "..value,function()
                 armed=nil;ns.SetOption(field,value+step);E.Menu()
             end)
+        end
+    end
+    local custom=ns.db.watch and ns.db.watch~="" or p.items.rake or p.items.aspect
+    if key and W.spec(key) then
+        menu.title:SetText(W.spec(key)[2].." · 图标设置")
+        local function one(fn)
+            return function()
+                local ok,why=fn()
+                if not ok then help(why) else menu:Hide() end
+            end
+        end
+        local entry=W.read()[key]
+        for g,name in ipairs(W.groups) do
+            if g~=entry.group then button("移动到"..name,one(function()return W.move(key,g)end)) end
+        end
+        if id~=2 and (id==0 or custom) then
+            for _,step in ipairs({-2,2}) do
+                local cell=p.items[key]
+                if cell then button((step<0 and "缩小图标" or "放大图标").."   "..cell.size,
+                    one(function()return W.change(key,"size",L.Limit(cell.size+step,16,72))end)) end
+            end
+            button("恢复图标大小",one(function()return W.change(key,"size",0)end))
         end
     end
     if id>3 then
@@ -255,8 +323,17 @@ function E.Menu()
     elseif id==0 then
         grow("mainSize","主图标")
         grow("cueSpacing","整组间距")
-        button("交换左右图标",change(function() m.flip=not m.flip end,true))
-        button("恢复默认顺序",change(function() m.flip=false end,true))
+        button("交换左右图标",change(function()
+            if custom then
+                local cfg=W.read()
+                for _,def in ipairs(W.list()) do
+                    local b=cfg[def[1]]
+                    if b.group>=3 then b.group=7-b.group end
+                end
+                W.store(cfg)
+            else m.flip=not m.flip end
+        end,true))
+        if not custom then button("恢复默认顺序",change(function() m.flip=false end,true)) end
         button("恢复整组位置",change(function()
             local d=ns.DefaultProfile(true);ns.db.x,ns.db.y=d.x,d.y
         end))
@@ -264,6 +341,7 @@ function E.Menu()
             local fresh=L.New(ns.layoutSchema)
             m.flip=false
             for j,row in ipairs(m) do row.order=fresh[j].order;row.sizes=fresh[j].sizes end
+            W.resetPlacement(ns.db)
         end)
     else
         local row=p.lanes[id]
@@ -283,24 +361,32 @@ function E.Menu()
                 local order=({"向左","居中","向右"})[v.dir+2]
                 button("展开方向   "..order.."  ›",change(function() v.dir=v.dir==1 and -1 or v.dir+1 end))
             end
-            local gap=v.gap<0 and ns.db.cueSpacing or v.gap
-            for _,step in ipairs({-1,1}) do
-                button((step<0 and "减小间距" or "增大间距").."   "..gap,change(function() v.gap=L.Limit(gap+step,0,24) end))
+            if id==2 then
+                if not custom then
+                    button("恢复默认顺序",change(function() v.order=L.New(ns.layoutSchema)[id].order end,true))
+                end
+            else
+                local gap=v.gap<0 and ns.db.cueSpacing or v.gap
+                for _,step in ipairs({-1,1}) do
+                    button((step<0 and "减小间距" or "增大间距").."   "..gap,change(function() v.gap=L.Limit(gap+step,0,24) end))
+                end
+                if not custom then
+                key=key or (row.cells[1] and row.cells[1].key) or spec.keys[1]
+                button("图标   "..ns.layoutSchema.names[key].."  ›",function()
+                    for j,k in ipairs(spec.keys) do if k==key then selectedKey=spec.keys[j%#spec.keys+1];break end end
+                    E.Menu()
+                end)
+                local size=v.sizes[key]
+                local actual=size>0 and size or (p.items[key] and p.items[key].size or 26)
+                for _,step in ipairs({-2,2}) do
+                    button((step<0 and "缩小图标" or "放大图标").."   "..actual,change(function()
+                        v.sizes[key]=L.Limit(actual+step,16,72)
+                    end,true))
+                end
+                button("恢复默认顺序",change(function() v.order=L.New(ns.layoutSchema)[id].order end,true))
+                button("恢复图标大小",change(function() v.sizes[key]=0 end,true))
+                end
             end
-            key=key or (row.cells[1] and row.cells[1].key) or spec.keys[1]
-            button("图标   "..ns.layoutSchema.names[key].."  ›",function()
-                for j,k in ipairs(spec.keys) do if k==key then selectedKey=spec.keys[j%#spec.keys+1];break end end
-                E.Menu()
-            end)
-            local size=v.sizes[key]
-            local actual=size>0 and size or (p.items[key] and p.items[key].size or 26)
-            for _,step in ipairs({-2,2}) do
-                button((step<0 and "缩小图标" or "放大图标").."   "..actual,change(function()
-                    v.sizes[key]=L.Limit(actual+step,16,72)
-                end,true))
-            end
-            button("恢复默认顺序",change(function() v.order=L.New(ns.layoutSchema)[id].order end,true))
-            button("恢复图标大小",change(function() v.sizes[key]=0 end,true))
         else
             grow(spec.width,"条宽");grow(spec.height,"条高")
         end

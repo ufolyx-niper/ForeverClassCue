@@ -101,7 +101,27 @@ function ns.SetPosition(x,y)
     if not ns.SavePosition then return false end
     ns.SavePosition(x,y);ns.resetArmed=false;Refresh();return true
 end
+-- Apply the same positioning lock in the widget and write path.
+local reminderFields={enabled=true,cooldowns=true,visibility=true,cueLabels=true,joint=true,
+    burstGlow=true,hawkBars=true,swingBar=true,swingCombat=true,prepPanel=true,
+    manaPotion=true,manaRune=true,stingIdle=true}
+function ns.IsReminderField(key)
+    if not key then return false end
+    if reminderFields[key] then return true end
+    for _,entry in ipairs(ns.Watch.list()) do
+        if key==entry[4] or key==entry[5] then return true end
+    end
+    return false
+end
+function ns.ReminderLocked(key)
+    if not ns.positioning then return false end
+    -- Independent mana preview lets the player choose a potion or rune
+    -- while sizing it. Neither preference belongs to the layout snapshot.
+    if not ns.db.joint and (key=="manaPotion" or key=="manaRune") then return false end
+    return ns.IsReminderField(key)
+end
 function ns.SetOption(key,value)
+    if ns.ReminderLocked(key) then return false end
     ns.layoutArmed=nil
     if key==nil or ns.defaults[key]==nil or internalKeys[key] then return false end
     if (layoutFields[key] or (ns.db.joint and groupedFields[key])) and Combat() then return false end
@@ -135,7 +155,7 @@ function ns.ResetLayout()
         local d=ns.DefaultProfile(ns.db.joint)
         for _,key in ipairs(ns.layoutKeys) do ns.db[key]=d[key] end
         ns.db.prepAuto=d.prepAuto
-        if ns.db.joint then ns.db.modules=ns.Layout.New(ns.layoutSchema) end
+        if ns.db.joint then ns.db.modules=ns.Layout.New(ns.layoutSchema);ns.Watch.resetPlacement(ns.db) end
         ns.resetArmed=false;Refresh();return true
     end
     if ns.db.joint then ns.db.modules=ns.Layout.New(ns.layoutSchema);ns.SelectJoint(ns.db,true);ns.resetArmed=false;Refresh();return true end

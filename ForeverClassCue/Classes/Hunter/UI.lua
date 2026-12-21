@@ -8,9 +8,9 @@ local layout
 local lastState,lastOutput={},{}
 local displayedKey,displayedID,wasPreview
 local renderFault=false
-local trackingIcon
+local trackingIcon,trackingEdge
 local trackingView,trackingBar,trackingFill
-local trackingCells={}
+local trackingCells,trackingGlows={},{}
 local paintedIcons,trackingWidth
 local function PrepareTrackingDisplay()
     trackingView=CreateFrame("Frame",nil,root)
@@ -32,6 +32,9 @@ local function PrepareTrackingDisplay()
         cell:SetTexCoord(.08,.92,.08,.92)
         cell:Hide()
         trackingCells[kind]=cell
+        local light=ns.GoldBorder(trackingView)
+        light:Hide();light:ClearAllPoints();light:SetAllPoints(cell)
+        trackingGlows[kind]=light
     end
 end
 local function SizeTrackingDisplay(size)
@@ -41,6 +44,7 @@ local function SizeTrackingDisplay(size)
     trackingBar:SetPoint("TOPRIGHT",trackingView,"TOPRIGHT",4,0)
     for kind,cell in ipairs(trackingCells) do
         cell:SetSize(size,size)
+        ns.SizeGold(trackingGlows[kind],size)
         cell:SetPoint("TOPLEFT",trackingFill,"TOPLEFT",(kind-1)*pitch,0)
     end
     trackingWidth=size
@@ -57,6 +61,7 @@ end
 local function PaintTrackingCells(icons)
     if not trackingFill then return end
     if not icons then trackingView:Hide();return end
+    for i,b in ipairs(trackingGlows) do b:SetShown(icons[i]~=nil and ns.Watch.highlight("track")) end
     if paintedIcons~=icons then
         for kind,cell in ipairs(trackingCells) do
             local texture=icons[kind]
@@ -153,6 +158,7 @@ local function Render(periodic)
     if ns.UpdateStingPreview then ns.UpdateStingPreview() end
     if ns.UpdatePrepPreview then ns.UpdatePrepPreview() end
     if ns.UpdateTrueshotPreview then ns.UpdateTrueshotPreview() end
+    if periodic and ns.SyncTrueshotTarget then ns.SyncTrueshotTarget(lastState.target) end
     if not periodic and ns.UpdateHawkBars then ns.UpdateHawkBars() end
     if not periodic and ns.RefreshSwingBar then ns.RefreshSwingBar() end
     local preview=ns.preview==true
@@ -161,9 +167,10 @@ local function Render(periodic)
     local tracking=ns.db.trackingReminder and (preview or (allowed and ns.TrackVisible(ns.db,lastState)
         and (lastState.trackingIcon~=nil or lastState.nativeTrackingIcons~=nil)))
     local burst=preview or (allowed and ns.BurstVisible(ns.db,lastState))
+    ns.Watch.paint(nil,allowed,preview,lastState)
     local mark,canMark=ns.MarkCue(lastState)
     if preview then mark="missing";canMark=true end
-    local marking=preview or (allowed and mark~=nil)
+    local marking=preview or (allowed and mark~=nil and ns.Visibility.open(ns.db,"mark",lastState))
     root:SetFrameStrata(preview and "DIALOG" or "MEDIUM")
     root:SetShown(visible or tracking)
     group:SetFrameStrata(preview and "DIALOG" or "MEDIUM")
@@ -245,6 +252,7 @@ local function Render(periodic)
     if tracking and texture then
         trackingIcon:SetTexture(texture);trackingIcon:Show()
     else trackingIcon:Hide() end
+    if trackingEdge then trackingEdge:SetShown(tracking and texture~=nil and ns.Watch.highlight("track")) end
     if preview and not wasPreview then root:Raise() end
     wasPreview=preview
     local ready=burst and ns.BurstReady(lastState) or {}
@@ -252,7 +260,7 @@ local function Render(periodic)
     local enabled={};for _,k in ipairs(slots) do enabled[k]=true end
     for _,k in ipairs(ns.reminderOrder) do
         local b=buttons[k]
-        local eligible=(k=="mark" and marking) or (k~="mark" and burst)
+        local eligible=(k=="mark" and marking) or (k~="mark" and burst and (preview or ns.BurstVisible(ns.db,lastState,k)))
         local shown=eligible and enabled[k] and (preview or ready[k]==true) or false
         if ns.cue and not preview and not ns.known[k] then shown=false end
         if ns.cue and ns.positioning and k=="mark" then shown=false end
@@ -272,9 +280,13 @@ local function Render(periodic)
             ns.markLabel:SetShown(shown and ns.db.cueLabels)
             ns.soonLabel:SetShown(soon and ns.db.cueLabels and not lastState.markEstimated)
             local label=soon and ns.soonLabel or ns.markLabel
-            label:SetText(soon and "|cffffcb47将到期|r" or canMark and "|cffff6666缺印记|r" or "|cffffcc99缺印记|r")
-            ns.SetGlow(b,shown and ns.db.markGlow and canMark,b.visualSize or ns.db.burstSize)
-        elseif ns.burstOption[k] then ns.SetGlow(b,shown and ns.db.burstGlow,b.visualSize or ns.db.burstSize) end
+            if ns.compactMark then
+                label:SetText(soon and "|cffffcb47补|r" or canMark and "|cffff6666缺|r" or "|cffffcc99缺|r")
+            else
+                label:SetText(soon and "|cffffcb47将到期|r" or canMark and "|cffff6666缺印记|r" or "|cffffcc99缺印记|r")
+            end
+            ns.SetGlow(b,shown and ns.Watch.highlight(k,ns.db.markGlow) and canMark,b.visualSize or ns.db.burstSize,k)
+        elseif ns.burstOption[k] then ns.SetGlow(b,shown and ns.Watch.highlight(k,ns.db.burstGlow),b.visualSize or ns.db.burstSize,k) end
     end
 end
 local function PlaceSlots(p,locked)
@@ -297,11 +309,8 @@ local function PlaceSlots(p,locked)
             local offset=gl.firstOffset+gl.dir*((i-1)*gl.pitch+(k=="mark" and gl.markShift or 0))
             local oy=0
             if p then
-                if k=="mark" then offset=p.mark;size=ns.db.stingSize
-                else
-                    local cell=p.items[k]
-                    offset,oy,size=cell.x,cell.y,cell.size
-                end
+                local cell=p.items[k]
+                if cell then offset,oy,size=cell.x,cell.y,cell.size end
             end
             if k=="mark" and not (locked and ns.markHolder) then
                 ns.markSoon:ClearAllPoints();ns.markSoon:SetSize(size,size)
@@ -312,11 +321,11 @@ local function PlaceSlots(p,locked)
                 if not locked then
                     local scale=size/MARK_BASE
                     b.visualSize=MARK_BASE;ns.markHolder:SetScale(scale);ns.markHolder:ClearAllPoints()
-                    ns.markHolder:SetPoint("CENTER",group,"CENTER",offset/scale,0)
+                    ns.markHolder:SetPoint("CENTER",group,"CENTER",offset/scale,oy/scale)
                 end
             else
                 b.visualSize=size;b:SetSize(size,size);b:ClearAllPoints()
-                if p and ns.positioning and k~="mark" then ns.JointPoint(b,p,2,offset,oy,true)
+                if p and ns.positioning and k~="mark" then ns.JointPoint(b,p,p.items[k] and p.items[k].lane or 2,offset,oy,true)
                 else b:SetPoint("CENTER",group,"CENTER",offset,oy) end
             end
         end
@@ -343,6 +352,7 @@ function ns.ApplyUI()
         return
     end
     ns.MigrateGroup()
+    ns.Watch.learn()
     slots=ns.ReminderSlots(ns.db,ns.known or {})
     local p=ns.db.joint and ns.CueGeometry(ns.db,UIParent:GetWidth(),UIParent:GetHeight(),slots) or nil
     if ns.db.joint and not p then return end
@@ -361,10 +371,16 @@ function ns.ApplyUI()
     local size=ns.db.mainSize
     for i,t in ipairs(ns.jointEdges) do t:SetSize(i<3 and size or 1,i<3 and 1 or size) end
     local font=ns.FitFont(math.max(12,math.min(24,math.floor(size*.29))))
+    -- Built once, never under combat lockdown (a login or reload in combat waits for the fight to end).
+    if not ns.markHolder and not ns.markGateFailed and buttons.mark and not ns.LayoutLockedByCombat() then
+        if not pcall(BuildMarkGate,buttons.mark) then ns.markGateFailed=true end
+    end
+    local markSide=p and ns.IconSide("mark",ns.db.stingSize) or ns.db.burstSize
+    ns.compactMark=p and markSide*(ns.glyphScale or 1)<30
     for _,label in ipairs({ns.actionLabel,ns.markLabel,ns.soonLabel,ns.singleBadge}) do
         local name=label:GetFont()
         if name then
-            local factor=label==ns.markLabel and ns.markHolder and (p and ns.db.stingSize or ns.db.burstSize)/MARK_BASE or 1
+            local factor=label==ns.markLabel and ns.markHolder and markSide/MARK_BASE or 1
             label:SetFont(name,ns.FitFont(label==ns.singleBadge and 10 or 13,factor),"OUTLINE")
         end
     end
@@ -409,18 +425,16 @@ function ns.ApplyUI()
         ns.rangeHolder:SetPoint(left and "RIGHT" or "LEFT",mainButton,left and "LEFT" or "RIGHT",left and -pad or pad,0)
     end
     local trackSize=ns.IconSide("track",ns.db.trackingSize)
+    ns.SizeGold(trackingEdge,trackSize)
     trackingIcon:SetSize(trackSize,trackSize);trackingIcon:ClearAllPoints()
     if p then
         local cell=p.items.track
-        if cell and p.lanes[1].free then ns.JointPoint(trackingIcon,p,1,cell.x,cell.y,false)
+        if cell and p.lanes[cell.lane] and p.lanes[cell.lane].free then ns.JointPoint(trackingIcon,p,cell.lane,cell.x,cell.y,false)
         else trackingIcon:SetPoint("CENTER",mainButton,"CENTER",cell and cell.x or p.track,cell and cell.y or p.top) end
     elseif side=="right" then trackingIcon:SetPoint("LEFT",mainButton,"RIGHT",4,0)
     else trackingIcon:SetPoint("RIGHT",mainButton,"LEFT",-4,0) end
-    -- Built once, never under combat lockdown (a login or reload in combat waits for the fight to end).
-    if not ns.markHolder and not ns.markGateFailed and buttons.mark and not ns.LayoutLockedByCombat() then
-        if not pcall(BuildMarkGate,buttons.mark) then ns.markGateFailed=true end
-    end
     PlaceSlots(p,false)
+    ns.Watch.place(p,root)
     if ns.ApplySting then ns.ApplySting() end
     if ns.ApplyPrep then ns.ApplyPrep() end
     if ns.ApplyTrueshot then ns.ApplyTrueshot() end
@@ -503,6 +517,8 @@ function ns.CreateUI()
     trackingIcon=root:CreateTexture(nil,"ARTWORK");ns.trackingIcon=trackingIcon;trackingIcon:Hide()
     local nativeReady=pcall(PrepareTrackingDisplay)
     if not nativeReady then trackingFill=nil end
+    trackingEdge=ns.GoldBorder(root)
+    trackingEdge:ClearAllPoints();trackingEdge:SetAllPoints(trackingIcon);trackingEdge:Hide()
     ns.trackingViewport=trackingView
     icon=mainButton:CreateTexture(nil,"ARTWORK");mainButton.icon=icon;icon:SetAllPoints(mainButton);icon:SetTexCoord(.08,.92,.08,.92)
     cd=CreateFrame("Cooldown",nil,mainButton,"CooldownFrameTemplate");cd:SetAllPoints(mainButton);ns.mainCooldown=cd

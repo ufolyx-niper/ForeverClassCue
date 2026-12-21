@@ -59,6 +59,7 @@ end
 local function Create()
     anchor=CreateFrame("Frame",nil,UIParent);anchor:EnableMouse(false);anchor:SetClampedToScreen(true);anchor:Hide()
     bottle=Icon(anchor);health=Layer(anchor);rune=Icon(health)
+    ns.Watch.edge(bottle,"mana");ns.Watch.edge(rune,"mana")
     ns.manaAnchor=anchor;ns.manaBottle=bottle;ns.manaRune=rune;ns.manaHealth=health
     driver=CreateFrame("Frame",nil,UIParent)
     for _,name in ipairs({"ENCOUNTER_START","ENCOUNTER_END","PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD"}) do
@@ -87,7 +88,7 @@ local function Layout(db,preview)
         local size=ns.IconSide("mana",db.manaSize)
         anchor:SetSize(size,size);anchor:ClearAllPoints()
         anchor:SetScale(ns.cue.q)
-        if cell and ns.cue.lanes[1].free then ns.JointPoint(anchor,ns.cue,1,cell.x,cell.y,false)
+        if cell and ns.cue.lanes[cell.lane] and ns.cue.lanes[cell.lane].free then ns.JointPoint(anchor,ns.cue,cell.lane,cell.x,cell.y,false)
         else anchor:SetPoint("CENTER",ns.mainButton,"CENTER",cell and cell.x or ns.cue.mana,cell and cell.y or ns.cue.top) end
         anchor.size=nil;anchor:SetFrameStrata(preview and "DIALOG" or "MEDIUM")
         return
