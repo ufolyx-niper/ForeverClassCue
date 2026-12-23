@@ -1,8 +1,31 @@
-# Forever Class Cue 1.3.0
+# Forever Class Cue
+
+[English](#english) · [简体中文](#简体中文)
+
+[WowUp Hub](https://wowup.io/addons/2798061) · [CurseForge](https://www.curseforge.com/wow/addons/forever-class-cue) · [GitHub Releases](https://github.com/ufolyx-niper/ForeverClassCue/releases/latest)
+
+**WoW Forever**
 
 ## English
 
-Forever Class Cue shows a suggested next ability for Hunter, Shaman, Paladin and Druid in WoW Forever. Type `/fcc` out of combat to open the settings. The main settings screen is in Simplified Chinese.
+Forever Class Cue suggests the next ability to use when you play a Hunter, Shaman, Paladin or Druid. It also tracks buffs, debuffs and cooldowns. You still choose every target and press every ability yourself.
+
+Type `/fcc` out of combat to open the settings. The main settings are in Simplified Chinese. If you have HunterCue Forever installed, disable it so you do not see duplicate cues.
+
+## 简体中文
+
+适用于 WoW Forever 的猎人、萨满、圣骑士和德鲁伊。中央图标提示下一招，周围显示增益、减益和冷却状态。技能施放和目标选择由玩家手动完成。
+
+脱战后输入 `/fcc` 打开简体中文设置。使用本插件时，请停用 HunterCue Forever，避免重复提示。
+
+[Release history · 版本记录](https://github.com/ufolyx-niper/ForeverClassCue/releases) · [Report an issue · 问题反馈](https://github.com/ufolyx-niper/ForeverClassCue/issues)
+
+![Hunter combat screenshot from a test build (the current default hides active Aspect of the Hawk)](.previews/Hunter-Combat.png)
+
+Hunter combat screenshot from a test build (the current default hides active Aspect of the Hawk) · 猎人测试版实录，正式版默认隐藏已开启的雄鹰守护。
+
+<details>
+<summary>User guide · 使用说明</summary>
 
 The central icon turns grey when you should wait and shows a gold marker when the ability is ready to press. Side reminders cover buffs, debuffs and cooldowns. Reminders may stay hidden when game data is unavailable.
 
@@ -12,7 +35,7 @@ Only your current class loads. You can select a profile for each character. Char
 
 If HunterCue Forever is installed, disable it to avoid duplicate cues. Combat diagnostic recording is off by default and stays on your computer if enabled.
 
-## 简体中文
+### 简体中文使用说明
 
 适用于 WoW Forever（界面版本 16001）。同一安装包支持猎人、萨满、圣骑士和德鲁伊，登录后只加载当前职业。中央图标提示下一招，周围显示需要关注的状态。技能和目标由玩家手动选择。脱战后输入 /fcc 打开简体中文设置。
 
@@ -94,7 +117,7 @@ If HunterCue Forever is installed, disable it to avoid duplicate cues. Combat di
 
 ## 战斗记录
 
-战斗诊断记录默认关闭。已手动开启或关闭的角色保留原选择。开启后每个角色在本机保存最近 3600 条记录。四个职业都记录战斗起止和推荐时实际运行的插件版本。短时间内同一技能的重复失败按类型合并，保留次数和首末时间。成功施法、切换目标和推荐变化单独记录。可在 /fcc 的「诊断」里开启、停止、标记或清空。更新后先脱战 /reload，输入 /fcc status 确认显示 1.3.0。遇到漏报时输入 /fcc trace mark，打完后脱战 /reload 写入角色存档。无需一直录屏。记录只存本机，不随配置分享。游戏原生图标的实际显示仍需画面核对。
+战斗诊断记录默认关闭。已手动开启或关闭的角色保留原选择。开启后每个角色在本机保存最近 3600 条记录。四个职业都记录战斗起止和推荐时实际运行的插件版本。短时间内同一技能的重复失败按类型合并，保留次数和首末时间。成功施法、切换目标和推荐变化单独记录。可在 /fcc 的「诊断」里开启、停止、标记或清空。更新后先脱战 /reload，输入 /fcc status 核对当前版本。遇到漏报时输入 /fcc trace mark，打完后脱战 /reload 写入角色存档。无需一直录屏。记录只存本机，不随配置分享。游戏原生图标的实际显示仍需画面核对。
 
 ## 读懂技能提示
 
@@ -115,8 +138,8 @@ If HunterCue Forever is installed, disable it to avoid duplicate cues. Combat di
 ## 安装与回退
 
 1. 退出游戏，将原插件目录和 WTF 中账号及角色各自 SavedVariables 目录下的 ForeverClassCue.lua 备份到游戏目录外。
-2. 解压 ForeverClassCue-1.3.0-forever.zip，将其中的 ForeverClassCue 文件夹放到 `_forever_/Interface/AddOns/`。确认文件层级为 `AddOns/ForeverClassCue/ForeverClassCue.toc`。旧 HunterCue Forever 和恢复萨满独立版如有重复提示，请先停用。
-3. 游戏内脱战输入 /fcc 或 ESC → 选项 → 插件 → Forever Class Cue。窗口应显示 1.3.0。战斗中首次重载，新增职业等待脱战后启动。报错或提示暂停时先用 /fcc status 查看状态，脱战后 /reload 重建。
+2. 解压 从正式发布页下载的 `-forever.zip` 安装包，将其中的 ForeverClassCue 文件夹放到 `_forever_/Interface/AddOns/`。确认文件层级为 `AddOns/ForeverClassCue/ForeverClassCue.toc`。旧 HunterCue Forever 和恢复萨满独立版如有重复提示，请先停用。
+3. 游戏内脱战输入 /fcc 或 ESC → 选项 → 插件 → Forever Class Cue。请核对窗口显示的版本与已安装的版本。战斗中首次重载，新增职业等待脱战后启动。报错或提示暂停时先用 /fcc status 查看状态，脱战后 /reload 重建。
 4. 回退时退出游戏，移出当前插件目录，放回原插件文件夹。若要恢复原设置，同时放回先前备份的账号及角色存档。备份后新改的设置不会保留在原备份中。
 
 ## 新职业通用操作
@@ -390,6 +413,8 @@ If HunterCue Forever is installed, disable it to avoid duplicate cues. Combat di
 ## 已知局限和验证状态
 
 本版经过离线模拟。真实战斗的原生光环裁切、冷却、拖动与战斗重载、跨角色配置切换和复制粘贴仍待游戏内验证。
+
+</details>
 
 ## 来源和许可
 
