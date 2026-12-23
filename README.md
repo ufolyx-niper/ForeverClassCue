@@ -1,12 +1,20 @@
 # Forever Class Cue 1.3.0
 
+## English
+
+Forever Class Cue shows a suggested next ability for Hunter, Shaman, Paladin and Druid in WoW Forever. Type `/fcc` out of combat to open the settings. The main settings screen is in Simplified Chinese.
+
+The central icon turns grey when you should wait and shows a gold marker when the ability is ready to press. Side reminders cover buffs, debuffs and cooldowns. Reminders may stay hidden when game data is unavailable.
+
+You press every ability yourself. The addon does not cast or target and does not guarantee higher DPS.
+
+Only your current class loads. You can select a profile for each character. Characters of different classes can use the same profile and share its position and scale, while class-specific settings and icon order stay separate.
+
+If HunterCue Forever is installed, disable it to avoid duplicate cues. Combat diagnostic recording is off by default and stays on your computer if enabled.
+
+## 简体中文
+
 适用于 WoW Forever（界面版本 16001）。同一安装包支持猎人、萨满、圣骑士和德鲁伊，登录后只加载当前职业。中央图标提示下一招，周围显示需要关注的状态。技能和目标由玩家手动选择。脱战后输入 /fcc 打开简体中文设置。
-
-Forever Class Cue shows a suggested next ability for Hunter, Shaman, Paladin and Druid in World of Warcraft Forever. The central icon turns grey when you should wait and shows a gold marker when the ability is ready to press. Side reminders cover buffs, debuffs and cooldowns.
-
-You press every ability yourself. The addon does not cast or target and does not guarantee higher DPS. Only your current class loads. You can select a profile for each character. Characters of different classes can use the same profile and share its position and scale, while class-specific settings and icon order stay separate. Reminders may stay hidden when game data is unavailable.
-
-Type /fcc out of combat to open the settings. The main settings screen is in Simplified Chinese. Disable HunterCue Forever if it is installed to avoid duplicate cues. Combat diagnostic recording is off by default and stays on your computer if enabled.
 
 ## 猎人提示
 
