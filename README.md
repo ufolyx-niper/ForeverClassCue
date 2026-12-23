@@ -1,6 +1,6 @@
 # Forever Class Cue
 
-[English](#english) · [简体中文](#简体中文)
+[English](https://github.com/ufolyx-niper/ForeverClassCue#english) · [简体中文](https://github.com/ufolyx-niper/ForeverClassCue#简体中文)
 
 [WowUp Hub](https://wowup.io/addons/2798061) · [CurseForge](https://www.curseforge.com/wow/addons/forever-class-cue) · [GitHub Releases](https://github.com/ufolyx-niper/ForeverClassCue/releases/latest)
 
@@ -20,7 +20,7 @@ Type `/fcc` out of combat to open the settings. The main settings are in Simplif
 
 [Release history · 版本记录](https://github.com/ufolyx-niper/ForeverClassCue/releases) · [Report an issue · 问题反馈](https://github.com/ufolyx-niper/ForeverClassCue/issues)
 
-![Hunter combat screenshot from a test build (the current default hides active Aspect of the Hawk)](.previews/Hunter-Combat.png)
+![Hunter combat screenshot from a test build (the current default hides active Aspect of the Hawk)](https://raw.githubusercontent.com/ufolyx-niper/ForeverClassCue/main/.previews/Hunter-Combat.png)
 
 Hunter combat screenshot from a test build (the current default hides active Aspect of the Hawk) · 猎人测试版实录，正式版默认隐藏已开启的雄鹰守护。
 
