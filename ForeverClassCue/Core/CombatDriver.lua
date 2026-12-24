@@ -271,7 +271,7 @@ function D:sample(collect)
     if busy~=false or still~=false then o.casting=true end
     if channel~=false or channeling()~=false then o.channeling=true end
     if (o.castPreview or o.intent) and (not still or o.channeling or ends~=finish or began~=start or actual~=id
-        or handle~=guid or call(IsPlayerMoving)==true) then
+        or handle~=guid or (self.spec.class~="MAGE" and call(IsPlayerMoving)==true)) then
         o.castPreview,o.intent=nil,nil
     end
     if dead~=false or call(UnitIsDeadOrGhost,"player")~=false then o.alive=false end

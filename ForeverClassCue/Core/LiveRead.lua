@@ -302,7 +302,7 @@ function n.LiveReader(driver)
             or not q.value or not p or p.kind~=0 or q.limit~=p.limit or loss then return nil,"ticket" end
         if q.conflict or q.gated or not q.fee or q.fee<=0 then return nil,"quote" end
         local remain=a.finish/1000-t.now
-        if moving()~=false or (g~=true and not (g==false and left and left>0 and left<=remain)) then
+        if (driver.spec.class~="MAGE" and moving()~=false) or (g~=true and not (g==false and left and left>0 and left<=remain)) then
             return nil,"timing"
         end
         local base=math.min(p.value,q.value)
@@ -342,7 +342,7 @@ function n.LiveReader(driver)
             or (q.conflict and not repriced(req,q,t))
             or req.id~=a.id or req.selection~=t.target or req.config~=t.config
             or req.shape~=t.shape or req.revision~=t.revision or t.now>=req.deadline
-            or g==nil or moving()~=false then return end
+            or g==nil or (driver.spec.class~="MAGE" and moving()~=false) then return end
         if not hidden and (not p or not q.value or p.limit~=q.limit or p.kind~=0) then return end
         -- Even a transition to hidden mana cannot erase a known shortfall.
         local bound=q.value and q.value-q.fee

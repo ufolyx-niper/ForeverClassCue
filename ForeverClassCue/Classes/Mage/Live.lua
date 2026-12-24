@@ -32,6 +32,7 @@ ns.RegisterModule("MAGE","Live",function()
         st.area,st.confirm,st.opened=nil,nil,nil
     end
     function A.resetContext(st,event)
+        if event=="PLAYER_DEAD" then st.cycle={zero=true} end
         if event=="PLAYER_REGEN_ENABLED" or event=="PLAYER_DEAD" then
             st.single=nil;forget(st)
         elseif event=="PLAYER_TARGET_CHANGED" or event=="ACTIVE_TALENT_GROUP_CHANGED" then
@@ -173,8 +174,55 @@ ns.RegisterModule("MAGE","Live",function()
             out.right={kind="bands",bands=bands,current=current,maximum=maximum,floor=cfg.runeFloor}
         end
     end
+    -- The private estimate only selects a plan. It never supplies a
+    -- displayed aura, a price, a payment or permission to cast.
+    local function window(st,now)
+        local c=st.cycle
+        if c.untilTime and now>=c.untilTime then
+            c={zero=true}
+            st.cycle=c
+        end
+        return c
+    end
+    local function success(st,e)
+        local c=window(st,e.now)
+        local prior=c.ticket==e.request and c.before or c.count or 0
+        -- The same cast can have an earlier aura update.
+        c.count=math.min(4,math.max(c.count or 0,prior+1))
+        c.ticket,c.before=nil,nil
+        c.last=e.now
+        if c.zero then c.anchored=true;c.zero=nil end
+        -- A known first stack lasts 18s, with 50ms for observed jitter.
+        -- If already in combat, only a quiet interval rules out old stacks.
+        if not c.anchored or not c.untilTime then c.untilTime=e.now+18.05 end
+    end
+    local function plan(st,x)
+        local t=x.ticket
+        local c=window(st,t.now)
+        local aura=x.effects.charge
+        local settling=c.last and t.now>=c.last and t.now-c.last<1
+        if x.chargeState=="none" and not settling then
+            c={zero=true};st.cycle=c
+        elseif aura and aura.count and aura.left and aura.left>0 then
+            if not settling or aura.count>=(c.count or 0) then
+                c.count=math.min(4,aura.count)
+                c.untilTime=t.now+aura.left
+                c.anchored,c.zero=true,nil
+            end
+        end
+        local reading=t.reading
+        local casting=reading and M.byID[reading.id]=="ArcaneBlast"
+        if casting and reading.key and c.ticket~=reading.key then
+            c.ticket,c.before=reading.key,c.count or 0
+        end
+        local count=c.count or 0
+        if reading and c.untilTime and reading.finish/1000>=c.untilTime then count=0 end
+        if count>=4 then x.save="cap"
+        elseif count>=3 and casting then x.save="fourth" end
+        x.observed=x.chargeState=="unknown" or settling
+    end
     function A.create()
-        local st={bag={},book={},history=ns.EffectHistory()}
+        local st={cycle={},bag={},book={},history=ns.EffectHistory()}
         local spec={class="MAGE",capabilities=A.capabilities,ranks=M.events,timers=M.timers,
             global=M.global,ignore=M.ignore,recovery=M.recovery,continuity=M.flow,castFill=M.fill,
             forecast=true,perSpell=true,fixedMana=true,allowedPower={[0]=true}}
@@ -183,13 +231,7 @@ ns.RegisterModule("MAGE","Live",function()
         end
         function spec.accept(e)
             local k=M.byID[e.id]
-            if k=="ArcaneBlast" then
-                -- A three-stack aura may arrive just before the third success.
-                -- Only a matching cast can establish the earlier stack count.
-                local before=st.chargeTicket==e.request and st.chargeBefore or st.lastCharge
-                st.waitCharge=before and before>=3 and e.now+1 or nil
-                st.chargeTicket,st.chargeBefore=nil,nil
-            end
+            if k=="ArcaneBlast" then success(st,e) end
             if k=="Flamestrike" then st.groundUntil=e.now+8;st.opened=true end
             if k=="Replenish" or k=="Evocation" then
                 st.bag={untilTime=e.now+.8}
@@ -212,7 +254,7 @@ ns.RegisterModule("MAGE","Live",function()
     function A.scan(st,config,revision,read)
         forget(st)
         local book,_,unknown=ns.CueCore.confirmed(M.ranks,learned)
-        if st.config~=config then st.history=ns.EffectHistory();st.waitCharge,st.lastCharge,st.chargeTicket,st.chargeBefore=nil,nil,nil,nil end
+        if st.config~=config then st.history=ns.EffectHistory() end
         st.instant=nil
         local ranks=ns.ReadAPI.TalentRanks({[11078]=2})
         st.modifiers=ranks and {improvedFireBlast=ranks[11078]}
@@ -260,15 +302,6 @@ ns.RegisterModule("MAGE","Live",function()
             end
             if key=="charge" then
                 local count=x.effects.charge and x.effects.charge.count
-                if why=="absent" or (count and count~=3)
-                    or (st.waitCharge and x.ticket.now>=st.waitCharge) then st.waitCharge=nil end
-                local reading=x.ticket.reading
-                if reading and reading.key and M.byID[reading.id]=="ArcaneBlast"
-                    and reading.key~=st.chargeTicket then
-                    st.chargeTicket,st.chargeBefore=reading.key,count
-                end
-                st.lastCharge=count
-                x.waitCharge=st.waitCharge
                 x.chargeState=why=="absent" and "none" or (count and (count>=4 and "cap" or "partial")) or "unknown"
             end
         end
@@ -276,19 +309,31 @@ ns.RegisterModule("MAGE","Live",function()
     function A.collect(st,t,cfg,read)
         if t.config==st.config and st.revision<t.revision then A.scan(st,t.config,t.revision,read) end
         local o=read.base(t,0)
-        local x={ticket=t,book=st.book,rows={},effects={},moving=read.moving(),channel=o.channeling,casting=o.casting or o.channeling}
+        local x={ticket=t,book=st.book,rows={},effects={},channel=o.channeling,casting=o.casting or o.channeling}
         x.role,x.modeSource=ns.CueCore.mode(cfg.strategy,nil,st.direction,true)
         x.valid=st.config==t.config and st.revision==t.revision and o.alive
         if not x.valid then forget(st);return o,x end
         x.combat=call(UnitAffectingCombat,"player")
         x.control=o.controlled==false
         scanEffects(st,x,read)
+        plan(st,x)
+        if (cfg.evo and st.book.Evocation and not x.casting) or cfg.areaMode~="single" then
+            x.moving=read.moving()
+        end
         x.enemy=call(UnitExists,"target")==true and call(UnitCanAttack,"player","target")==true
             and call(UnitIsPlayer,"target")==false and call(UnitIsDeadOrGhost,"target")==false
             and (call(UnitAffectingCombat,"player")==true or
                 (call(IsMounted)==false and call(UnitOnTaxi,"player")==false))
         -- Keep learning the personal clock while target eligibility is lost.
         for _,id in pairs(st.book) do x.rows[id]=read.spell(t,o,id) end
+        -- Prefer a validated intent over the filler-only repeat budget
+        -- when an Arcane spell can take over at this boundary.
+        if x.role=="arcane" and o.castPreview and o.intent then
+            local rows=o.intent.rows
+            if rows[x.book.ArcaneWrath] or (not x.save and rows[x.book.ArcaneBlast]) then
+                o.castPreview=nil
+            end
+        end
         observe(st,x,cfg)
         local pyro=x.rows[st.book.Pyroblast]
         st.instant=x.effects.presence and pyro and pyro.cast==0 and not x.casting and t.now or nil

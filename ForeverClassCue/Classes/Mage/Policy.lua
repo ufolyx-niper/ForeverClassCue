@@ -60,7 +60,8 @@ ns.RegisterModule("MAGE","Policy",function()
     function M.choose(owner,v,x)
         -- Validate every candidate in the current frame, including the
         -- previously preferred one. Side reminders are not candidates.
-        local q=ns.Forecast.begin(owner,v,x.role)
+        local arc=x.role=="arcane" and x.book.ArcaneBlast
+        local q=ns.Forecast.begin(owner,v,arc and x.save and "conserve" or x.role)
         local function offer(key)
             local id=x.book[key]
             local r=x.rows[id]
@@ -71,20 +72,14 @@ ns.RegisterModule("MAGE","Policy",function()
                 if r.cast~=0 then return "cast" end
             elseif r.cast==0 and key~="ArcaneMissiles" then
                 if not direct or not x.effects.presence then return "instant" end
-            elseif x.moving~=false then return "moving" end
-            if key=="ArcaneBlast" then
-                local stacks=x.effects.charge
-                local casting=x.ticket and x.ticket.reading
-                local nextStack=casting and M.byID[casting.id]=="ArcaneBlast"
-                local count=stacks and stacks.count
-                local reason=x.chargeState=="unknown" and "unknown"
-                    or x.waitCharge and "settling"
-                    or count and count>=4 and "cap"
-                    or count and count>=3 and nextStack and "fourth"
-                if reason then
-                    if not (direct and v.free and v.synced and r.cost==0 and r.conditional==false
-                        and x.effects.clear) then x.arcReason=reason;return reason end
-                end
+            end
+            if key=="ArcaneBlast" and x.save then
+                if not (direct and v.free and v.synced and r.cost==0 and r.conditional==false
+                        and x.effects.clear) then return x.save end
+            end
+            if arc and key=="ArcaneWrath" and not direct and proof.kind=="wait"
+                and not proof.intent and (not proof.seconds or proof.seconds>.25) then
+                return "cooldown"
             end
             if not direct then
                 if key=="ArcaneMissiles" then return "channel" end
@@ -100,13 +95,19 @@ ns.RegisterModule("MAGE","Policy",function()
             end
         end
         if first[x.role] then list(first[x.role]) end
-        list(common)
+        if arc and x.book.Frostbolt then
+            if not q.winner then offer("Frostbolt") end
+        else
+            list(common)
+        end
         if not q.winner then offer("FireBlast") end
         if not q.winner then offer("IceLance") end
         local id,advice=ns.Forecast.choose(q)
-        if x.role=="arcane" and (id or advice) then
-            if id==x.book.Frostbolt and id then x.arcReason=x.arcReason or "fallback"
-            elseif id==x.book.ArcaneBlast and id then x.arcReason="build" end
+        if arc then
+            local pick=M.byID[id or (advice and advice.id)]
+            local reason=pick=="ArcaneWrath" and "wrath" or pick=="ArcaneBlast" and "build"
+                or x.save or (pick and "fallback" or "none")
+            x.arcReason=(x.observed and "obs-" or "read-")..reason
         end
         return id,advice
     end
