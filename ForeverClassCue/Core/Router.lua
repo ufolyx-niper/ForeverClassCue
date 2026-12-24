@@ -18,9 +18,16 @@ function ns.Prepare()
     local ok,_,_,_,build=pcall(GetBuildInfo)
     build=ns.Clean(build)
     ns.prepared=true
-    local chosen=ok and type(build)=="number" and build>=16000 and build<20000 and registry[token]
+    local supported=ok and type(build)=="number" and build>=16000 and build<20000
+    local chosen=supported and registry[token]
     registry={}
-    if not chosen then return end
+    if not chosen then
+        if supported and ns.Consumables and ns.Consumables.source.classes[token] then
+            ns.active=token;ns.prepOnly=true
+            return token
+        end
+        return
+    end
     for _,init in ipairs(chosen) do init(addon,ns) end
     ns.active=token
     return token
@@ -39,6 +46,7 @@ boot:SetScript("OnEvent",function(self,event)
     ns.launched=true
     local ok,started=pcall(function()
         if not ns.Prepare() then return false end
+        if ns.prepOnly then return ns.Preparation.standalone() end
         if ns.Record then pcall(ns.Record.start) end
         if ns.ClassAdapter then return ns.StartLive(ns.ClassAdapter) end
         return ns.StartClass and ns.StartClass()
@@ -52,7 +60,7 @@ boot:SetScript("OnEvent",function(self,event)
 end)
 SLASH_FOREVERCLASSCUE1="/fcc"
 SlashCmdList.FOREVERCLASSCUE=function(message)
-    if ns.started and ns.Record and ns.Record.command(message) then return end
+    if ns.started and not ns.prepOnly and ns.Record and ns.Record.command(message) then return end
     if ns.started and ns.Command then ns.Command(message)
     else print("Forever Class Cue 当前职业或客户端未启用，请确认版本和加载状态。") end
 end

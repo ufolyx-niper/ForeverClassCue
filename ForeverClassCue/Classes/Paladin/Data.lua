@@ -56,6 +56,37 @@ ns.RegisterModule("PALADIN", "Data", function()
     }
     local P = { ranks = ranks, family = {}, seals = {} }
     ns.Paladin = P
+    P.global=ns.GlobalCooldown(ranks,{
+        {seconds=1.5,anchor="native",evidence="Forever 784897e, 1500ms / 133",
+            keys={
+                "BlessingOfFreedom","BlessingOfKings","BlessingOfMight","BlessingOfProtection",
+                "BlessingOfSacrifice","BlessingOfWisdom","Cleanse","ConcentrationAura",
+                "DevotionAura","DivineIntervention","DivineProtection","DivineShield",
+                "FireResistanceAura","FlashOfLight","FrostResistanceAura","GreaterBlessingOfKings",
+                "GreaterBlessingOfMight","GreaterBlessingOfWisdom","HammerOfJustice","HolyLight",
+                "HolyWrath","LayOnHands","LightsVigil","OathOfLight",
+                "Purify","Redemption","Repentance","RetributionAura",
+                "RighteousFury","SenseUndead","ShadowResistanceAura","TurnUndead",
+            }},
+        {seconds=1.5,anchor="success",evidence="Forever 784897e, 1500ms / 133",
+            keys={
+                "Consecration","Exorcism","HolyShield","HolyShock",
+                "HolyStrike","SealOfCommand","SealOfFury","SealOfJustice",
+                "SealOfLight","SealOfRighteousness","SealOfWisdom","SealOfTheCrusader",
+            }},
+        {seconds=0,anchor="none",evidence="Forever 784897e, 0ms / 0",
+            keys={
+                "DivineFavor","SwiftJudgement","TemplarsBulwark","VoiceOfTruth",
+            }},
+        {seconds=1,anchor="success",evidence="Forever 784897e, 1000ms / 133",
+            keys={
+                "HammerOfWrath",
+            }},
+        {seconds=0,anchor="none",during=true,evidence="Forever 784897e, 0ms / 0; test.5 GCD casts",
+            keys={
+                "Judgement",
+            }},
+    })
     local rows = {}
     for key, ids in pairs(ranks) do
         for _, id in ipairs(ids) do

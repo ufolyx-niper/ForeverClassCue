@@ -3,7 +3,7 @@
 -- fields are the baseline. Only intentional differences use the FCC5 envelope.
 local _,n=...
 local W,call=n.Watch,n.ReadAPI.Call
-local D={fixed={air="团本战斗",mana="团本首领战"}}
+local D={fixed={}}
 n.Visibility=D
 local general={"always","target","combat"}
 local standard={"follow","target","combat","always"}
@@ -22,10 +22,13 @@ D.presets={
     rhythm={timing="follow",states={running=true}},
     prep={timing="rest",states={missing=true}},
 }
+local windows={target=needsTarget,engagement=mark,aura=aura}
 local rules={}
 function D.register(class,key,rule)
     local list=rules[class] or {}
     assert(not list[key] and (D.presets[rule.preset] or rule.accept))
+    if rule.fixed then D.fixed[key]=rule.fixed end
+    if rule.window then assert(windows[rule.window],"unknown visibility window") end
     local preset=D.presets[rule.preset]
     rule.timing=rule.timing or (preset and preset.timing)
     rule.states=rule.states or (preset and preset.states)
@@ -45,13 +48,27 @@ function D.choices(k)
         local rule=D.rule(key)
         return rule and rule.options
     end
+    if k=="prepRole" then
+        local row=n.Consumables and n.Consumables.source.classes[n.active]
+        if row and n.active~="HUNTER" then
+            local result={"auto"}
+            for _,role in ipairs(row.roles) do result[#result+1]=role:lower() end
+            return result
+        end
+        return
+    end
+    if k=="raidFood" and n.active~="HUNTER" then
+        return {"auto","any","agi","str","ap","sta","int","spell","heal","spirit","crit","off"}
+    end
+    if n.active~="HUNTER" and (k=="raidFlask" or k=="raidExtras" or k=="prepBar") then return {"on","off"} end
+    if k=="xpFood" then return {"on","off"} end
     if k=="motion" then return {"loop","still"} end
     if k=="default" then return general end
     if k=="aspectGlow" and n.active=="HUNTER" then return {"other","plain","glow"} end
     if not W.spec(k) or D.fixed[k] then return end
-    if k=="mark" then return mark end
-    if k=="trueshot" then return aura end
-    if k=="track" or k=="sting" or k=="rake" or k=="left" then return needsTarget end
+    local rule=D.rule(k)
+    if rule and rule.window then return windows[rule.window] end
+    if k=="rake" or k=="left" then return needsTarget end
     return standard
 end
 local function legacy(d,k)
@@ -60,9 +77,13 @@ local function legacy(d,k)
         local rule=D.rule(key)
         return rule and rule.legacy
     end
+    if k=="raidFood" or k=="prepRole" then return "auto" end
+    if k=="raidExtras" then return "off" end
+    if k=="xpFood" or k=="raidFlask" or k=="prepBar" then return "on" end
     if k=="motion" then return "loop" end
     if k=="default" then return global(d) end
     if k=="main" then return "follow" end
+    if n.active=="MAGE" and (k=="right" or k=="bottom1") then return D.rule(k).timing end
     if k=="aspect" or k=="aspectGlow" then
         local cfg=d==n.db and W.current or W.read(d)
         if k=="aspectGlow" then
@@ -107,8 +128,14 @@ function D.decode(text)
     local values,prev={},""
     for pair in (text..","):gmatch("([^,]*),") do
         local k,v=pair:match("^([a-z][%w]*)=([a-z]+)$")
-        if not k or k<=prev or not valid(k,v) then return end
-        values[k]=v;prev=k
+        if not k or k<=prev then return end
+        if n.active=="PALADIN" and k=="right" then
+            local ok=false
+            for _,mode in ipairs(standard) do if v==mode then ok=true end end
+            if not ok then return end
+        elseif valid(k,v) then values[k]=v
+        else return end
+        prev=k
     end
     return values
 end
@@ -132,6 +159,8 @@ function D.restoreReminder(key)
         D.assign(d,"aspectGlow","other")
     elseif W.item(key) then
         D.assign(d,key.."Look","ready")
+    elseif D.rule(key).options then
+        D.assign(d,key.."Look",D.rule(key).legacy)
     end
     if spec[5] then d[spec[5]]=n.defaults[spec[5]] end
     if not d.joint and n.burstOption and n.burstOption[key] then d.burstGlow=n.defaults.burstGlow end
@@ -158,6 +187,10 @@ function D.forClass(d)
 end
 
 -- Unknown evidence cannot grant a target, combat or out-of-combat condition.
+function D.food(d,found)
+    if D.mode(d,"xpFood")~="on" then return "off" end
+    return n.ReadAPI.ExperienceFood(found)
+end
 function D.context()
     local enemy=call(UnitExists,"target")==true and call(UnitIsDeadOrGhost,"target")==false
         and call(UnitCanAttack,"player","target")==true

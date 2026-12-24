@@ -5,6 +5,7 @@ local _,ns=...
 -- its registered lane belongs to a single class and never drives rotation.
 -- Effective dimensions in joint mode. Legacy settings stay round-trippable.
 local L={burstSize=24,burstGap=3}
+L.prep={prepSize=26,prepX=715,prepY=575}
 function L.burstNote()
     return "爆发技能与饰品统一为 "..L.burstSize.."，间距 "..L.burstGap.."。"
 end
@@ -109,6 +110,7 @@ function L.Swap(m,i,k1,k2,schema)
     schema=schema or ns.layoutSchema
     if i==0 then
         local s=schema.sides
+        if not s[2] and schema==ns.layoutSchema and ns.Watch and ns.Watch.spec("right") then s={"left","right"} end
         if k1~=k2 and (s[1]==k1 or s[2]==k1) and (s[1]==k2 or s[2]==k2) then m.flip=not m.flip end
         return
     end
@@ -134,8 +136,9 @@ function L.Plan(schema,m,sizes,p,d,w,h,barW,barH)
     local changed=L.Custom(m,schema)
     local W=ns.Watch
     local cfg=W and W.prepare(schema,d,sizes)
-    local extended=cfg and (d.watch and d.watch~="" or sizes.aspect or sizes.rake)
-    changed=changed or extended and true or false
+    local customWatch=cfg and (d.watch and d.watch~="" or sizes.aspect or sizes.rake)
+    local extended=customWatch or cfg and cfg.extra
+    changed=changed or customWatch and true or false
     p.custom=changed
     local half=d.mainSize/2
     p.mainHalf=half
@@ -285,7 +288,7 @@ function L.Warn(d,p)
     local avoid={{1056,290,1146,430,"本人减益"},{1151,308,1391,528,"普通计时条"},
         {826,349,1043,375,"首领读条"},{632,355,818,420,"强调条"},{880,435,1010,650,"人物区域"},
         {634,438,874,514,"目标建议"},{414,430,650,490,"副坦提示"}}
-    if d.prepPanel then
+    if d.prepPanel or ns.active~="HUNTER" and d.prepSize and ns.Visibility.mode(d,"prepBar")=="on" then
         local px,py=d.prepX,d.prepY
         if not d.prepAuto then
             px=px-(UIParent:GetWidth()/p.k-1920)/2
@@ -295,10 +298,17 @@ function L.Warn(d,p)
         local hw=(6*d.prepSize+15)*z/2
         avoid[#avoid+1]={px-hw,py-r,px+hw,py+3*r+3*z,"准备栏"}
     end
-    if d.swingBar then
+    if d.attackBar then
+        local sx,sy=960+d.attackX,540-d.attackY
+        local hw=d.attackWidth*z/2
+        local hh=ns.AttackTimer.dimensions(d.attackHeight,d.attackFont,d.attackHeight>=d.attackFont+2,false)*z/2
+        avoid[#avoid+1]={sx-hw,sy-hh,sx+hw,sy+hh,"主手平砍"}
+    end
+    if ns.AttackRows and (d.swingBar or ns.MainHandEnabled(d)) then
         local sx,sy=960+d.swingX,540-d.swingY
         local hw=d.swingWidth*z/2
-        avoid[#avoid+1]={sx-hw,sy-d.swingHeight*z/2,sx+hw,sy+(d.swingHeight/2+d.swingFont+3)*z,"自动射击条"}
+        local row,step=ns.AttackRows(d)
+        avoid[#avoid+1]={sx-hw,sy-row*z/2,sx+hw,sy+(row/2+step)*z,ns.MainHandEnabled(d) and "攻击计时" or "自动射击条"}
     end
     local function check(x,y,w,h)
         x=960+p.x/p.k+x*z;y=540-p.y/p.k-y*z

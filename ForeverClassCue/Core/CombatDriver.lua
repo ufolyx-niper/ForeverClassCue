@@ -67,17 +67,24 @@ function D.zero(obj)
         if type(zero)=="boolean" then return zero end
     end
 end
-function D.cooldown(id)
-    local cd=A.SpellAPI("GetSpellCooldown",id)
+function D.cooldown(id,facts)
+    local cd
+    if facts then cd=facts.cooldown(id,true)
+    else cd=A.SpellAPI("GetSpellCooldown",id) end
     local own=A.SpellAPI("GetSpellCooldownDuration",id,true)
     local zero=D.zero(own)
     local left=own and num(call(remainingOf,own))
-    local active=field(cd,"isActive")
-    local enabled=field(cd,"isEnabled")
+    local active,enabled
+    if facts then active,enabled=cd.active,cd.enabled
+    else active,enabled=field(cd,"isActive"),field(cd,"isEnabled") end
     local status
     if enabled==true then
         if (left and left>0) or zero==false then status=false
         elseif zero==true or active==false then status=true end
+    end
+    if facts then
+        cd.ready,cd.remaining=status,left
+        return cd
     end
     return {ready=status,active=active,enabled=enabled,remaining=left,
         start=num(field(cd,"startTime")),duration=num(field(cd,"duration")),rate=num(field(cd,"modRate"))}
@@ -121,6 +128,17 @@ local function onEvent(d,event,unit,a,b,c)
     local s=d.session
     event=ns.Clean(event)
     if not event then s:change("unknown");return end
+    if event=="UPDATE_SHAPESHIFT_FORM" then
+        -- Never infer stable form from two matching reads on a shape user.
+        -- Fixed-mana alone is insufficient (e.g. Ghost Wolf).
+        local caps=d.spec.capabilities
+        local refresh=caps and caps.formRefresh==true and d.spec.fixedMana==true
+            and call(UnitPowerType,"player")==0
+            and (not caps.requireUnshifted or call(GetShapeshiftForm)==0)
+        s:change(refresh and "state" or "shape")
+        if d.onForm then d.onForm(refresh==true) end
+        return
+    end
     if changes[event] then s:change(changes[event]);return end
     local who=ns.Clean(unit)
     if who==nil then s:change("unknown");return end
@@ -140,11 +158,25 @@ local function onEvent(d,event,unit,a,b,c)
     else id=num(ns.Clean(b));guid=ns.Clean(a) end
     if not id then s:change("unknown");return end
     if s.ignore[id] then return end
+    if s:manual(id) then
+        if kind=="success" and ns.Record then ns.Record.note("ledger","manual "..id) end
+        return
+    end
     if not s.byID[id] and not s.recovery[id] and ns.Watch and ns.Watch.equippedSpell and ns.Watch.equippedSpell(id) then
         if kind=="success" or kind=="failed" or kind=="interrupted" then
             s:equipmentResult(type(guid)=="string" and d.keys[guid],id)
         end
         if ns.Record then ns.Record.note("trinket",kind.." "..id) end
+        return
+    end
+    -- A verified heal-only consumable is external to the class ledger.
+    -- Never absorb an existing ticket or bypass a recovery/item owner.
+    local caps=d.spec.capabilities
+    if caps and caps.externalHealing and caps.externalHealing[id]==true
+        and not s.byID[id] and not s.recovery[id] and not d.spec.recovery
+        and type(guid)=="string" and guid~="" and not d.keys[guid] and s.count==0 then
+        s:change("state")
+        if kind=="success" and ns.Record then ns.Record.note("ledger","external-heal "..id) end
         return
     end
     local clock=now()
@@ -158,10 +190,19 @@ local function onEvent(d,event,unit,a,b,c)
         -- not just take the current selection for a mouseover or focus cast.
         origin=d.spec.origin(id,s.target)
     end
-    if (kind=="failed" or kind=="interrupted") and d.cancelForecast then d.cancelForecast(id) end
     local key=correlate(d,guid,kind)
+    local own=s.cadence and s.cadence[s.byID[id]]
+    local matched=key and s.pending[key] and s.pending[key].id==id
     local receipt,why=s:event({owner="player",id=id,ticket=key,now=clock,kind=kind,
         remaining=remaining,origin=origin})
+    if (kind=="failed" or kind=="interrupted") and d.cancelForecast then
+        if not own then d.cancelForecast(id)
+        elseif matched and receipt then
+            local other=false
+            for _,pending in pairs(s.pending) do if pending.id==id then other=true end end
+            if not other then d.cancelForecast(id) end
+        end
+    end
     if receipt and d.quote and (kind=="sent" or kind=="start") then
         d.quote(s.pending[key],kind,clock)
     end
@@ -185,6 +226,13 @@ function D:start()
         if success and self.observe and not self.session.closed then
             local unit,ty=...
             success=pcall(self.observe,ns.Clean(event),ns.Clean(unit),(ns.Clean(ty)))
+        end
+        if success and self.wake and not self.session.closed then
+            local key=ns.Clean(event)
+            if casts[key] or key=="SPELL_UPDATE_COOLDOWN" or key=="UNIT_SPELLCAST_STOP"
+                or key=="PLAYER_TARGET_CHANGED" or key=="PLAYER_EQUIPMENT_CHANGED" or key=="SPELLS_CHANGED" then
+                success=pcall(self.wake,casts[key] or (key=="SPELL_UPDATE_COOLDOWN" and "cd" or "change"))
+            end
         end
         if not success or self.session.closed then self:stop() end
     end)
@@ -221,8 +269,10 @@ function D:sample(collect)
     local still,ends,actual,handle,began=casting()
     if busy~=false or still~=false then o.casting=true end
     if channel~=false or channeling()~=false then o.channeling=true end
-    if o.castPreview and (not still or o.channeling or ends~=finish or began~=start or actual~=id
-        or handle~=guid or call(IsPlayerMoving)==true) then o.castPreview=nil end
+    if (o.castPreview or o.intent) and (not still or o.channeling or ends~=finish or began~=start or actual~=id
+        or handle~=guid or call(IsPlayerMoving)==true) then
+        o.castPreview,o.intent=nil,nil
+    end
     if dead~=false or call(UnitIsDeadOrGhost,"player")~=false then o.alive=false end
     local valid,v,reason=pcall(self.session.finishFrame,self.session,t,now(),o)
     if not valid then self:stop();return nil,"invalid" end

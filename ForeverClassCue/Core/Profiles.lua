@@ -39,15 +39,49 @@ end
 -- feature is off. Inactive local preferences do not change shared strings.
 local function remember(dst,src)
     if adapter.class=="HUNTER" then
+        dst.explicitFill=src.explicitFill==true or nil
         dst.priorMark=src.priorMark=="all" and "all" or "priority"
         dst.priorMana=(src.priorMana==1 or src.priorMana==2) and src.priorMana or 3
     elseif adapter.class=="SHAMAN" then
         dst.priorShield=(src.priorShield=="water" or src.priorShield=="lightning") and src.priorShield or "auto"
     end
 end
+-- Common prep geometry is account-profile data. A preparation-only
+-- client never reconstructs combat rows or edits a class's spell options.
+local function readPrep(d,layout)
+    local values=tab(layout.values)
+    local valid=layout.version==1 and layout.preset=="joint" and layout.anchor=="CENTER" and layout.prepAnchor=="TOPLEFT"
+    local function range(k,lo,hi)
+        local v=values[k]
+        return valid and type(v)=="number" and v>=lo and v<=hi and v
+    end
+    local x,y=range("prepX",-4000,4000),range("prepY",-4000,4000)
+    local size=range("prepSize",20,52)
+    local old=layout.prepRevision==nil and x==130 and y==255
+    d.prepSize=size and size%1==0 and size or L.prep.prepSize
+    d.prepAuto=not x or not y or old or (layout.prepRevision==2 and layout.prepAuto==true)
+    d.prepX,d.prepY=d.prepAuto and L.prep.prepX or x,d.prepAuto and L.prep.prepY or y
+    if adapter.only then d.jointScale=range("jointScale",70,140) or 100 end
+end
+local function savePrep(layout,d)
+    layout.values=tab(layout.values)
+    for k in pairs(L.prep) do layout.values[k]=d[k] end
+    layout.prepRevision,layout.prepAuto=2,d.prepAuto==true
+end
 local function snapshot(profile,d)
     local classes=tab(profile.classes)
     local c=tab(classes[adapter.class])
+    if adapter.only then
+        local display=ns.Visibility.encode(d)
+        c.display=display
+        classes[adapter.class]=c;profile.classes=classes
+        local layout=tab(profile.layout)
+        if layout.version~=1 then
+            layout={version=1,preset="joint",anchor="CENTER",prepAnchor="TOPLEFT"}
+        end
+        savePrep(layout,d);profile.layout=layout
+        return profile
+    end
     local mode=d.joint and "jointLayout" or "freeLayout"
     local positions,common={},{}
     local prior=tab(profile.layout)
@@ -55,6 +89,8 @@ local function snapshot(profile,d)
     c.display=ns.Visibility.encode(d)
     c.watch=ns.Watch.valid(d.watch,adapter.class) and d.watch or nil
     remember(c,d)
+    -- Private to this class record, never a new positional export field.
+    if adapter.class=="HUNTER" then c.fillOptIn=true end
     c.watchLegacy=d.watchLegacy==true
     c.values={}
     for _,k in ipairs(adapter.keys) do
@@ -67,7 +103,8 @@ local function snapshot(profile,d)
         c.iconLayout=icons
         profile.layout={modules=modules,version=1,preset="joint",anchor="CENTER",prepAnchor="TOPLEFT",
             prepRevision=2,prepAuto=d.prepAuto==true,values=common}
-        if adapter.preserveExtras and prior.version==1 then
+        if adapter.preparation then savePrep(profile.layout,d)
+        elseif adapter.preserveExtras and prior.version==1 then
             profile.layout.prepRevision=prior.prepRevision
             profile.layout.prepAuto=prior.prepAuto
         end
@@ -80,6 +117,11 @@ end
 
 local function restore(profile,override)
     local c=tab(tab(profile.classes)[adapter.class])
+    if adapter.only then
+        local d={cueEnabled=true,locked=true,joint=true,display=ns.Visibility.decode(c.display)}
+        readPrep(d,tab(profile.layout))
+        return d
+    end
     local values=tab(c.values)
     local joint=override
     if joint==nil then joint=values.joint~=false end
@@ -94,6 +136,9 @@ local function restore(profile,override)
         elseif adapter.position[k] then from=positions end
         if adapter.valid(k,from[k]) then d[k]=from[k] end
     end
+    -- Old saves persisted the implicit smart default as an explicit value.
+    -- Preserve thresholds and safe mode. Imports pass through snapshot first.
+    if adapter.class=="HUNTER" and c.fillOptIn~=true and d.fillMode=="smart" then d.fillMode="off" end
     -- Only an unversioned 1.0.0 pair can represent the old default.
     -- Imports pass through snapshot first, with explicit absolute insets.
     local auto=false
@@ -109,9 +154,13 @@ local function restore(profile,override)
     d.joint=joint
     local result=adapter.normalize(d)
     result.prepAuto=auto
+    if adapter.preparation then readPrep(result,layout) end
     local jointModules=L.Load(layout.modules,c.iconLayout)
     if joint then result.modules=jointModules end
     remember(result,c)
+    if adapter.class=="HUNTER" and c.fillOptIn~=true and values.fillMode=="off" then
+        result.explicitFill=true
+    end
     result.display=ns.Visibility.decode(c.display)
     if ns.Watch.valid(c.watch,adapter.class) then result.watch=c.watch end
     result.watchLegacy=c.watchLegacy==true or (c.watchLegacy==nil and L.Custom(jointModules))
@@ -209,17 +258,23 @@ function P.Export()
     local base="FCC1:"..adapter.class..":"..body..":END"
     if ns.db.joint and L.Custom(ns.db.modules) then
         local common,icons=L.Encode(ns.db.modules)
-        base=table.concat({"FCC2",base,common,icons,ns.db.prepAuto and "1" or "0"},"~")
+        base=table.concat({"FCC2",base,common,icons,not adapter.preparation and ns.db.prepAuto and "1" or "0"},"~")
     end
     if adapter.extension then
         local extra,changed=fields(adapter.extension)
         if not extra then return nil,changed end
+        if adapter.class=="HUNTER" and ns.db.explicitFill then changed=true end
         if changed then base="FCC3~"..extra.."~"..base end
     end
     local watch=ns.Watch.export(ns.db)
     if watch then base="FCC4~"..watch.."~"..base end
     local display=ns.Visibility.encode(ns.db)
     if display then base="FCC5~"..display.."~"..base end
+    if adapter.preparation and (not ns.db.prepAuto or ns.db.prepSize~=L.prep.prepSize) then
+        local extra=fields({"prepX","prepY","prepSize"})
+        if not extra then return end
+        base=table.concat({"FCC6",ns.db.prepAuto and "1" or "0",extra,base},"~")
+    end
     if #base<=8192 then return base end
 end
 local function readFields(body,keys,data)
@@ -246,6 +301,15 @@ local function parse(text)
     if type(text)~="string" or #text>8192 then return end
     text=text:match("^%s*(.-)%s*$")
     local data={}
+    local geometry,auto
+    if text:sub(1,5)=="FCC6~" then
+        local flag,extra,inner=text:match("^FCC6~([01])~([^~]+)~(.+)$")
+        geometry={}
+        if not adapter.preparation or not inner or not readFields(extra,{"prepX","prepY","prepSize"},geometry) then return end
+        auto=flag=="1"
+        if auto and (geometry.prepX~=L.prep.prepX or geometry.prepY~=L.prep.prepY) then return end
+        text=inner
+    end
     local display
     if text:sub(1,5)=="FCC5~" then
         local values,inner=text:match("^FCC5~([^~]+)~(.+)$")
@@ -258,7 +322,8 @@ local function parse(text)
         watch,text=text:match("^FCC4~([^~]+)~(.+)$")
         if not text or not ns.Watch.valid(watch,adapter.class) then return end
     end
-    if text:sub(1,5)=="FCC3~" then
+    local explicit=text:sub(1,5)=="FCC3~"
+    if explicit then
         local extra,inner=text:match("^FCC3~([^~]+)~(.+)$")
         if not inner or not adapter.extension or not readFields(extra,adapter.extension,data) then return end
         text=inner
@@ -283,9 +348,14 @@ local function parse(text)
         if not d.joint then return end
         d.modules=modules;d.prepAuto=prep
     end
+    if adapter.preparation then
+        d.prepAuto=not geometry or auto
+        for name,value in pairs(geometry or L.prep) do d[name]=value end
+    end
+    if adapter.class=="HUNTER" and explicit then d.explicitFill=true end
     d.display=display
     d.watch=watch
-    if adapter.class=="HUNTER" and display then
+    if display then
         local cfg=ns.Watch.read(d)
         for _,key in ipairs({"item1","item2"}) do
             if display[key.."Look"] and cfg[key].id==0 then return end

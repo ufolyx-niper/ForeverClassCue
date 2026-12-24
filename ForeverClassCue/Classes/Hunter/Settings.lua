@@ -12,7 +12,7 @@ function ns.Settings(raw)
     if raw.prepPanel==nil and raw.prepCheck==false then out.prepPanel=false end
     if out.rangeStyle~="frame" and out.rangeStyle~="words" then out.rangeStyle="arrows" end
     if out.runeFirst~="dark" then out.runeFirst="demon" end
-    if out.fillMode~="off" and out.fillMode~="safe" then out.fillMode="smart" end
+    if out.fillMode~="smart" and out.fillMode~="safe" then out.fillMode="off" end
     if not ns.specNames[out.spec] then out.spec="auto" end
     if (raw.targets~=nil and type(raw.targets)~="number")
         or (out.targets~=0 and out.targets~=1 and out.targets~=3 and out.targets~=6) then out.targets=1 end
@@ -103,7 +103,7 @@ function ns.SetPosition(x,y)
 end
 -- Apply the same positioning lock in the widget and write path.
 local reminderFields={enabled=true,cooldowns=true,visibility=true,cueLabels=true,joint=true,
-    burstGlow=true,hawkBars=true,swingBar=true,swingCombat=true,prepPanel=true,
+    burstGlow=true,hawkBars=true,swingBar=true,mainHandLook=true,swingCombat=true,prepPanel=true,
     manaPotion=true,manaRune=true,stingIdle=true}
 function ns.IsReminderField(key)
     if not key then return false end

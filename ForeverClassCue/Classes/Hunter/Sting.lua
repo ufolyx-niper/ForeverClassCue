@@ -6,56 +6,9 @@ select(2,...).RegisterModule("HUNTER","Sting",function(...)
 -- Aura clipping after EverAuras, and health-curve projection after Last Breath Forever.
 -- Adapted from SerpentStingHint 0.1.4. See THIRD_PARTY.txt and the accompanying licenses.
 local addon, ns = ...
--- Retry pacing is per target selection, never a persistent immunity judgment.
--- Only a positively attributed player cast or a real aura observation feeds it.
-local retry
-local FLIGHT, RESULT_WINDOW, FAILURE_WINDOW = 2, 4, 10
-local BACKOFF, RAPID_RETRY = 20, 8
-
-function ns.ResetStingRetry()
-    retry=nil
-end
-
-function ns.StingCastObserved(now)
-    if retry and now>=retry.castAt and retry.pauseUntil and now<retry.pauseUntil then return end
-    local previous=retry
-    retry={castAt=now}
-    if previous and not previous.pauseUntil and now>=previous.castAt then
-        retry.rapid=now-previous.castAt<=RAPID_RETRY
-        if previous.absentAt and now-previous.absentAt<=FAILURE_WINDOW then
-            retry.previousAbsence=previous.absentAt
-        end
-    end
-end
-
-function ns.ObserveStingResult(now,active)
-    if not retry then return end
-    local age=now-retry.castAt
-    if active==true or age<0 then retry=nil;return end
-    if retry.pauseUntil then
-        if now>=retry.pauseUntil then retry=nil end
-        return
-    end
-    if age>RESULT_WINDOW then
-        if age>FAILURE_WINDOW then retry=nil end
-        return
-    end
-    if age<FLIGHT or retry.absentAt then return end
-    if active==false then
-        retry.absentAt=now
-        if retry.previousAbsence and now-retry.previousAbsence<=FAILURE_WINDOW then
-            retry.reason="重试后仍未观察到钉刺";retry.pauseUntil=now+BACKOFF
-        end
-    elseif retry.rapid then
-        retry.reason="连续施放，效果暂不可读";retry.pauseUntil=retry.castAt+RAPID_RETRY
-    end
-end
-
-function ns.StingQuietReason(now)
-    if not retry or now<retry.castAt then return nil end
-    if retry.pauseUntil and now<retry.pauseUntil then return retry.reason end
-    if now-retry.castAt<FLIGHT then return "等待钉刺生效" end
-end
+local retry=ns.EffectRetry(2,4,10,20,8,"等待钉刺生效","重试后仍未观察到钉刺","连续施放，效果暂不可读")
+ns.ResetStingRetry,ns.StingCastObserved=retry.reset,retry.cast
+ns.ObserveStingResult,ns.StingQuietReason=retry.observe,retry.reason
 
 -- Called only after the host validates hunter/Forever and loads its settings.
 function ns.InitSting()
@@ -118,11 +71,9 @@ end
 
 local function RefreshReminders()
     if not missingClip or not root:IsShown() then return end
-    if ns.db.stingSkipElementals and type(UnitCreatureType) == "function" then
-        local ok, _, creatureType = pcall(UnitCreatureType, "target")
-        if ok and not IsSecret(creatureType) and type(creatureType) == "number" then
-            targetCreatureType = creatureType
-        end
+    if ns.db.stingSkipElementals then
+        local kind=ns.ReadAPI.CreatureTypeID("target")
+        if kind then targetCreatureType=kind end
     end
     missingClip:SetShown(not ns.StingQuietReason(GetTime()) and not (ns.db.stingSkipElementals and targetCreatureType == ELEMENTAL_TYPE))
 end

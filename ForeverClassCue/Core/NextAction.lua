@@ -26,9 +26,17 @@ function N.Horizon(s)
     return T,mask,start,duration
 end
 
+function N.release(m,reason)
+    m.pin,m.hold,m.grey,m.last=nil,nil,nil,nil
+    m.reason=reason
+end
 function N.Begin(s,m,base,act,blockedSince)
     local now=s.now or 0
-    if m.base~=base then m.base=base;m.pin=nil;m.hold=nil;blockedSince=nil end
+    m.reason=nil
+    if m.base~=base then
+        if m.base~=nil then N.release(m,"scope") else m.pin,m.hold=nil,nil end
+        m.base=base;blockedSince=nil
+    end
     if m.act~=act then
         local pin=m.pin
         if pin and pin.castKey and not s.casting and s.actionSerial==pin.serial then
@@ -45,12 +53,25 @@ end
 -- and the last chance to reject a held candidate belong to the caller.
 function N.Pick(s,m,order,facts,casting,synced,syncing,T,mask,maskStart,maskDuration,filler,veto)
     local now=s.now or 0
-    if veto then
-        if (m.hold and veto(m.hold.key)) or (m.pin and veto(m.pin.key))
-            or (m.grey and veto(m.grey)) or (m.last and veto(m.last.key)) then
-            m.pin,m.hold,m.grey,m.last=nil,nil,nil,nil
+    s.selectionReason=nil
+    -- Hard evidence invalidates a suggestion even during a cast. A
+    -- policy-only change (e.g. pack size) takes effect on the first
+    -- free sample. Unknown busy observations never authorize a press.
+    local function invalid(k)
+        local row=s.spells[k]
+        if veto then
+            if veto(k) then return "veto" end
+        elseif not row or row.unavailable or row.range==false or row.oom==true then
+            return "invalid"
+        end
+        if T<=0 and not s.casting and not s.gcd then
+            for _,key in ipairs(order) do if key==k then return end end
+            return "departed"
         end
     end
+    local reason=m.hold and invalid(m.hold.key) or m.pin and invalid(m.pin.key)
+        or m.grey and invalid(m.grey) or m.last and invalid(m.last.key)
+    if reason then N.release(m,reason);s.selectionReason=reason end
     local function Colour(k,pinned)
         local f=facts[k]
         if not f or casting[k] or synced[k] or f.estimated or not f.left then return false end
@@ -75,13 +96,12 @@ function N.Pick(s,m,order,facts,casting,synced,syncing,T,mask,maskStart,maskDura
         -- While the player cannot act (global cooldown or a cast), what is
         -- shown does not change. Once free to act, the shown spell gives way
         -- only to one earlier in the priority list.
-        -- Busy: whatever was shown after the last action stays, colour or
-        -- grey, for as long as the spell exists at all.
+        -- During the busy window, retain the preview after hard vetoes.
         local hold=m.hold
         if T>0 and hold and s.spells[hold.key] and (hold.grey or (m.pin and m.pin.key==hold.key)) then
             if not hold.grey then
-                facts[hold.key]=facts[hold.key] or {left=0}
-                return Output(hold.key)
+                if mask or facts[hold.key] then return Output(hold.key) end
+                return {key=hold.key,grey=true}
             end
             local f=facts[hold.key]
             return {key=hold.key,grey=true,remaining=f and f.left and f.left>EPS and f.left or nil}
@@ -99,6 +119,7 @@ function N.Pick(s,m,order,facts,casting,synced,syncing,T,mask,maskStart,maskDura
             if not first or not listed or first==pin.key or pin.redirected then return Output(pin.key) end
         end
         if first then
+            if not m.reason then m.reason=held and "priority" or "pick" end
             m.pin={key=first,castKey=s.casting and s.castKey or nil,serial=s.actionSerial or 0,redirected=held or nil};m.grey=nil
             return Output(first)
         end
@@ -123,7 +144,13 @@ function N.Pick(s,m,order,facts,casting,synced,syncing,T,mask,maskStart,maskDura
         end
         if unknown then m.grey=unknown;return {key=unknown,grey=true} end
     end
+    local previous=m.hold or m.pin or m.last
     local out=Pick()
+    if not s.selectionReason then
+        if previous and out and previous.key==out.key then s.selectionReason="hold"
+        elseif not out and syncing then s.selectionReason="sync"
+        else s.selectionReason=m.reason or (out and "pick" or "empty") end
+    end
     if out then
         m.last=out
         -- Replace only a timed grey wait. Never pin a filler or reuse it

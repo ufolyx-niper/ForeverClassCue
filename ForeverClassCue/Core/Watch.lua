@@ -4,25 +4,74 @@ local _,n=...
 local W={caps={3,6,2,2},groups={"上方","爆发","左侧","右侧"}}
 n.Watch=W
 local L=n.Layout
+
+-- A monitor never issues an action. The class declares spell IDs, minimum
+-- stacks and explicit requests for native, unobservable presentation.
+function W.indicator(rule,effect,id,native)
+    if not id then return end
+    if effect then
+        if rule.preset=="resource" then
+            return {id=rule.aura,kind="present",stacks=effect.count,seconds=effect.left}
+        end
+        local high=not rule.threshold or effect.count and effect.count>=rule.threshold or false
+        return {id=id,kind="present",boost=high,stacks=effect.count,seconds=effect.left,
+            label=not effect.count and rule.short or nil}
+    end
+    if native and rule.filter and not rule.threshold then
+        return {id=id,kind="present",nativeProc=true,boost=true,label=rule.short}
+    end
+end
+function W.indicators(out,x,monitors,book)
+    x.proc="base"
+    for _,m in ipairs(monitors) do
+        local key=m.effect
+        out[m.key]=W.indicator(m,x.effects[key],book[m.spell],x.native and x.native[key])
+        local slot=out[m.key]
+        if slot and slot.boost and not slot.nativeProc then x.proc=x.proc=="base" and key or "multiple" end
+    end
+end
 local defs={
- HUNTER={{"sting","毒蛇钉刺",3,"stingEnabled","stingGlow"},{"mark","猎人印记",4,"markReminder","markGlow"},
-    {"track","强化追踪",1,"trackingReminder"},{"mana","大蓝与符文",1},{"air","风之优雅",1,"airCombat","airGlow"},
-    {"berserking","狂暴",2,"burstRacial"},{"rapid","急速射击",2,"burstRapid"},{"wrath","狂野怒火",2,"burstWrath"},
-    {"trueshot","强击光环",2,"trueshotReminder","trueshotGlow"},{"aspect","雄鹰守护",1}},
- PALADIN={{"top1","当前圣印",1,"seal"},{"top2","法力",1,"mana"},{"top3","回响",1,"echo"},
-    {"left","目标审判",3,"effect"},{"right","任务提示",4},{"bottom1","治疗计时",2},{"bottom2","保留审判 / 守望",2},
-    {"bottom3","防护 / 驱散",2},{"bottom4","独立技能",2}},
  DRUID={{"top1","形态",1},{"top2","资源",1},{"top3","连击点",1},{"left","撕扯 / 月火 / 割伤",3},
     {"rake","扫击 / 虫群",3},{"right","撕扯提示 / 急救",4},{"bottom1","激活",2},{"bottom2","树皮术",2},{"bottom3","复生",2},{"bottom4","职业技能",2}},
  SHAMAN={{"top1","护盾",1,"shield"},{"top2","漩涡武器",1,"stacks"},{"top3","回蓝",1},{"left","烈焰震击",3},
     {"right","震击提示",4,"interrupt"},{"bottom1","爆发",2,"burst"},{"bottom2","法力之潮",2}},
 }
-local byKey={}
-for cl,rows in pairs(defs) do
+local byKey,placements={},{}
+local function index(cl,rows)
     rows[#rows+1]={"item1","饰品一",2}
     rows[#rows+1]={"item2","饰品二",2}
+    -- Additional rows follow the complete legacy wire sequence.
+    local first=#rows-2
+    while first>0 and rows[first].append do first=first-1 end
+    if first<#rows-2 then
+        table.insert(rows,first+1,table.remove(rows,#rows-1))
+        table.insert(rows,first+2,table.remove(rows))
+    end
     byKey[cl]={}
-    for i,spec in ipairs(rows) do byKey[cl][spec[1]]=spec;spec.index=i end
+    for i,spec in ipairs(rows) do
+        assert(not byKey[cl][spec[1]],"duplicate monitor")
+        byKey[cl][spec[1]]=spec
+        spec.index=i
+    end
+end
+for cl,rows in pairs(defs) do index(cl,rows) end
+
+-- Compile active-class declarations to the existing ordered FCC4 schema.
+-- Display changes never change a source or assign it a different wire key.
+function W.register(class,entries,defaults)
+    assert(not defs[class] and #entries>0,"duplicate or empty class")
+    local rows,seen={}, {item1=true,item2=true,main=true}
+    for i,entry in ipairs(entries) do
+        local key=entry.key
+        assert(type(key)=="string" and key:match("^[a-z][%w]*$") and not seen[key],"duplicate or invalid monitor")
+        assert(entry.label and W.caps[entry.group] and entry.summary and entry.emphasis,"incomplete monitor")
+        seen[key]=true
+        rows[i]={key,entry.label,entry.group,entry.option,entry.glow,source=entry.source,append=entry.append}
+    end
+    for _,entry in ipairs(entries) do n.Visibility.register(class,entry.key,entry) end
+    index(class,rows)
+    defs[class]=rows
+    placements[class]=defaults
 end
 function W.list() return defs[n.active] end
 function W.spec(key) return byKey[n.active] and byKey[n.active][key] end
@@ -36,9 +85,15 @@ local function decode(str,cl)
     if not mode or tonumber(mode)>2 or #g>2 or #h>2 or tonumber(g)>16 or tonumber(h)>16 then return end
     cfg.mode=tonumber(mode);cfg.axis={tonumber(l),tonumber(r)};cfg.gap={tonumber(g),tonumber(h)}
     local used={}
+    local retired
     while tail~="" do
         local key,group,rank,size,hi,show,id,more=tail:match("^(%w+),([1-4]),(%d+),(%d+),([0-2]),([01]),(%d+);(.*)$")
-        if not key or not byKey[cl][key] or cfg[key] or #rank>2 or #size>2 or #id>8 then return end
+        local old=cl=="PALADIN" and key=="right"
+        if old then
+            if retired then return end
+            retired=true
+        end
+        if not key or not (old or byKey[cl][key]) or cfg[key] or #rank>2 or #size>2 or #id>8 then return end
         group,rank,size,id=tonumber(group),tonumber(rank),tonumber(size),tonumber(id)
         if rank<1 or rank>32 or size>72 or size>0 and size<16 or id~=0 and not item(key) or
             used[group*100+rank] or (id>0 and used["i"..id]) then return end
@@ -46,9 +101,40 @@ local function decode(str,cl)
         cfg[key]={group=group,rank=rank,size=size,hi=tonumber(hi),show=show=="1",id=id}
         tail=more
     end
+    if retired then
+        -- Discard only the retired task, never transfer its display policy.
+        if cfg.judge then return end
+        local prev=cfg.right
+        if prev.show then
+            local visible=0
+            for k,v in pairs(cfg) do
+                if type(v)=="table" and v.group==prev.group and v.show then visible=visible+1 end
+            end
+            if visible>W.caps[prev.group] then return end
+        end
+        used[prev.group*100+prev.rank]=nil
+        cfg.right=nil
+        local rank=32
+        while used[400+rank] do rank=rank-1 end
+        local full=0
+        for k,v in pairs(cfg) do
+            if byKey[cl][k] and v.group==4 and v.show then full=full+1 end
+        end
+        cfg.judge={group=4,rank=rank,size=0,hi=0,show=full<W.caps[4],id=0}
+    end
     local counts={0,0,0,0}
+    local legacy=cl=="MAGE" and not cfg.right and not cfg.bottom1
     for _,spec in ipairs(defs[cl]) do
         local k=spec[1];local v=cfg[k]
+        if legacy and spec.append then
+            local g=spec[3]
+            local rank=32
+            while used[g*100+rank] do rank=rank-1 end
+            -- Do not shrink or displace an existing side monitor.
+            local show=counts[g]<(g==4 and 1 or W.caps[g])
+            v={group=g,rank=rank,size=0,hi=0,show=show,id=0}
+            cfg[k]=v
+        end
         if not v then return end
         if (item(k) and v.show and v.id==0) or
             (not v.show and (spec[4] or k=="mana")) then return end
@@ -83,9 +169,8 @@ function W.defaults(d)
             if cfg[k] then cfg[k].rank=j+1 end
         end
     end
-    if n.active=="HUNTER" and known then
-        cfg.track.group=cfg.mark.group;cfg.track.rank=28;cfg.aspect.rank=1
-    end
+    local place=placements[n.active]
+    if place then place(cfg,known) end
     return cfg
 end
 function W.read(d)
@@ -157,7 +242,7 @@ function W.store(cfg,reset)
         local sizes=originalSize(reset)
         if sizes then sizes[reset]=0 end
     end
-    if n.active=="HUNTER" then
+    do
         local old=W.read()
         for _,key in ipairs({"item1","item2"}) do
             if cfg[key].id~=old[key].id then
@@ -215,7 +300,7 @@ function W.swap(k,other)
     return W.store(cfg)
 end
 function W.change(k,field,value)
-    if n.active=="HUNTER" and n.preview and
+    if n.preview and
         (field=="show" or field=="hi" or field=="id" or k=="aspectMode") then
         return false,"先保存或取消布局，再改提醒"
     end
@@ -258,6 +343,10 @@ function W.prepare(schema,d,sizes)
     if d==n.db then W.current=c end
     if c.aspect and c.aspect.show then sizes.aspect=28 end
     if c.rake then sizes.rake=d.stingSize end
+    if n.active=="MAGE" then
+        c.extra=true
+        sizes.bottom1=L.burstSize
+    end
     for _,k in ipairs({"item1","item2"}) do
         if W.enabled(k,d,c) then sizes[k]=L.burstSize end
     end

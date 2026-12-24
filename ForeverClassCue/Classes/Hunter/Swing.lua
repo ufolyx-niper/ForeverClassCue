@@ -90,6 +90,9 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 local COLOURS = {move = {0.56, 0.72, 0.79}, still = {0.95, 0.70, 0.24}, held = {0.85, 0.34, 0.29}, wait = {0.5, 0.5, 0.5}}
 local WORDS = {held = "停步", wait = "等待"}
 
+local timer=ns.AttackTimer
+local hand={}
+local offset=0
 local st = M.New()
 ns.swingState = st
 local root = CreateFrame("Frame", nil, UIParent)
@@ -107,6 +110,10 @@ local text = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 text:SetTextColor(1, 1, 1)
 ns.swingBar, ns.swingLine, ns.swingLabel = bar, line, text
 local shownText, shownColour, shownMark = nil, nil, false
+
+local handRow=ns.MainHandRow(root)
+local melee=handRow.bar
+ns.mainHandBar,ns.mainHandLabel=melee,handRow.label
 
 local function Try(fn, ...)
     if type(fn) ~= "function" then return nil end
@@ -126,7 +133,8 @@ local function Lag(now)
 end
 local function ReadSpeed()
     if type(UnitAttackSpeed) ~= "function" then return end
-    local ok, _, _, ranged = pcall(UnitAttackSpeed, "player")
+    local ok, main, _, ranged = pcall(UnitAttackSpeed, "player")
+    timer.speedChanged(hand,ok and ns.Clean(main) or nil)
     if not ok or (issecretvalue and issecretvalue(ranged)) then return end
     M.Speed(st, ranged, true)
 end
@@ -135,6 +143,7 @@ local function ReadMoving()
     if type(speed) == "number" then st.moving = speed > 0 end
 end
 local function Clear()
+    timer.clear(hand)
     for k in pairs(st) do st[k] = nil end
     ReadSpeed();ReadMoving()
 end
@@ -144,11 +153,15 @@ local function Restart()
 end
 
 local function Geometry()
+    if not ns.MainHandEnabled(ns.db) then timer.clear(hand) end
     local w, h, font = ns.db.swingWidth, ns.db.swingHeight, ns.FitFont(ns.db.swingFont)
     local path, _, flags = text:GetFont()
     if path then text:SetFont(path, font, flags) end
     local inside = ns.BarTextInside(h, font)
-    root:SetSize(w, inside and h or h + font + 3)
+    local _,step,total=ns.AttackRows(ns.db)
+    offset=step/2
+    root:SetSize(w,total)
+    handRow.layout(w,h,font,inside,step)
     bar:SetSize(w, h);bar:ClearAllPoints();bar:SetPoint("TOPLEFT", root, "TOPLEFT", 0, 0)
     text:ClearAllPoints()
     if inside then text:SetPoint("CENTER", bar, "CENTER", 0, 0) else text:SetPoint("TOP", bar, "BOTTOM", 0, -2) end
@@ -161,9 +174,9 @@ local function Geometry()
         local p=ns.cue
         mx=math.max(0,(UIParent:GetWidth()/2-12*p.k)/p.q-w/2)
         my=math.max(0,(UIParent:GetHeight()/2-12*p.k)/p.q-root:GetHeight()/2)
-        root:SetPoint("CENTER",UIParent,"CENTER",math.max(-mx,math.min(mx,ns.db.swingX*p.k/p.q)),math.max(-my,math.min(my,ns.db.swingY*p.k/p.q)))
+        root:SetPoint("CENTER",UIParent,"CENTER",math.max(-mx,math.min(mx,ns.db.swingX*p.k/p.q)),math.max(-my,math.min(my,ns.db.swingY*p.k/p.q-offset)))
     else
-    root:SetPoint("CENTER", UIParent, "CENTER", math.max(-mx, math.min(mx, ns.db.swingX)), math.max(-my, math.min(my, ns.db.swingY)))
+    root:SetPoint("CENTER", UIParent, "CENTER", math.max(-mx, math.min(mx, ns.db.swingX)), math.max(-my, math.min(my, ns.db.swingY-offset)))
     end
 end
 local function Paint(phase, fill, left, mark)
@@ -206,17 +219,29 @@ function ns.UpdateSwingBar()
     M.Tick(st, now, Try(InCombatLockdown) == true)
     local editing = ns.preview == true and not ns.LayoutLockedByCombat()
     root:SetFrameStrata(editing and "DIALOG" or "MEDIUM")
-    root:EnableMouse(editing and ns.db.swingBar and not ns.db.locked)
-    if not ns.db.swingBar or not (editing or ns.db.enabled) then root:Hide();return end
-    if editing then
-        if faded ~= false then faded = false;bar:SetAlpha(1) end
-        Paint("move", 0.6, 1.1, 0.8);root:Show();return
+    local ranged,main=ns.db.swingBar,ns.MainHandEnabled(ns.db)
+    root:EnableMouse(editing and (ranged or main) and not ns.db.locked)
+    local progress,remaining=timer.view(hand,now)
+    if not editing and (not ns.db.enabled or (ns.db.swingCombat and Try(InCombatLockdown)~=true)) then
+        root:Hide();return
     end
-    if ns.db.swingCombat and Try(InCombatLockdown)~=true then root:Hide();return end
-    local lag = Lag(now)
-    local phase, fill, left = M.View(st, now, lag)
-    if not phase then root:Hide();return end
-    Fade(now, not root:IsShown())
+    if editing then progress,remaining=.35,1.6 end
+    local showHand=main and progress~=nil
+    if showHand then handRow.paint(progress,remaining,ns.db.swingText)
+    elseif melee:IsShown() then melee:Hide() end
+    if editing and ranged then
+        if faded ~= false then faded = false;bar:SetAlpha(1) end
+        Paint("move",0.6,1.1,0.8);bar:Show();root:Show();return
+    end
+    local lag,phase,fill,left
+    if ranged then lag=Lag(now);phase,fill,left=M.View(st,now,lag) end
+    if not phase then
+        if bar:IsShown() then bar:Hide() end
+        root:SetShown(showHand)
+        return
+    end
+    Fade(now,not root:IsShown() or not bar:IsShown())
+    if not bar:IsShown() then bar:Show() end
     if phase=="held" and ns.db.swingSound and ns.db.swingStill and M.DelayCue(st,now,lag,inRange)
         and Try(InCombatLockdown)==true and Try(UnitIsDeadOrGhost,"player")==false
         and Try(UnitCanAttack,"player","target")==true and Try(UnitIsDeadOrGhost,"target")==false
@@ -243,6 +268,8 @@ function ns.StopSwingDrag(save)
         local x, y = root:GetCenter();local px, py = UIParent:GetCenter()
         if x and y and px and py then
             x, y = ns.CenterToParent(x, y, root:GetEffectiveScale(), UIParent:GetEffectiveScale(), px, py)
+            -- Store the first row's centre, even when dragging a two-row group.
+            y=y+offset*root:GetEffectiveScale()/UIParent:GetEffectiveScale()
             if ns.cue then x,y=x/ns.cue.k,y/ns.cue.k end
             ns.db.swingX = math.max(-4000, math.min(4000, x));ns.db.swingY = math.max(-4000, math.min(4000, y))
         end
@@ -261,21 +288,21 @@ local function Trace(how, readable, err, now)
     pcall(ns.TraceEvent, "shot", string.format("%s|%s|%s|%s", how, readable and "read" or "hidden",
         st.speed and string.format("%.2f", st.speed) or "?", err and string.format("%.2f", err) or "-"), now)
 end
-local types = Enum and Enum.PlayerSwingType or {}
-local RANGED, MAIN = types.Ranged or 2, types.MainHand or 0
 local function OnEvent(event, a, b, c)
     event = ns.Clean(event)
     if not event or not ns.db then return end
     local now = GetTime()
     if event == "PLAYER_SWING" then
-        local kind = ns.Clean(b)
-        if kind == RANGED then
-            local dur = ns.Clean(a)
+        local kind,dur=timer.event(a,b)
+        if kind=="ranged" then
             local how, err = M.Fired(st, now, dur, true, Lag(now))
             Trace("swing-" .. how, type(dur) == "number", err, now)
-        elseif kind == MAIN then
+        elseif kind=="main" then
+            if ns.MainHandEnabled(ns.db) then
+                timer.begin(hand,now,dur,Try(UnitAttackSpeed,"player"))
+            end
             if M.Melee(st, now) then Trace("melee", true, nil, now) end
-        elseif kind == nil then Trace("type", false, nil, now) end
+        elseif kind == nil then timer.clear(hand);Trace("type", false, nil, now) end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         local id = ns.Clean(c)
         if type(id) ~= "number" or ns.byID[id] ~= "auto" then return end
@@ -286,7 +313,10 @@ local function OnEvent(event, a, b, c)
     elseif event == "PLAYER_STARTED_MOVING" then M.Move(st,now)
     elseif event == "PLAYER_STOPPED_MOVING" then M.Stop(st, now)
     elseif event == "UNIT_ATTACK_SPEED" then ReadSpeed()
-    elseif event == "PLAYER_TARGET_CHANGED" then rangeAt = nil
+    elseif event == "PLAYER_TARGET_CHANGED" then rangeAt = nil;timer.clear(hand)
+    elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+        local slot=ns.Clean(a)
+        if slot==nil or slot==16 then timer.clear(hand) end
     elseif event == "PLAYER_DEAD" then Clear()
     elseif event == "PLAYER_ENTERING_WORLD" then Restart() end
     Refresh()
@@ -294,7 +324,7 @@ end
 local driver = CreateFrame("Frame")
 ns.swingDriver = driver
 for _, event in ipairs({"PLAYER_SWING", "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL", "PLAYER_STARTED_MOVING",
-    "PLAYER_STOPPED_MOVING", "PLAYER_TARGET_CHANGED", "PLAYER_DEAD", "PLAYER_ENTERING_WORLD"}) do
+    "PLAYER_STOPPED_MOVING", "PLAYER_TARGET_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_DEAD", "PLAYER_ENTERING_WORLD"}) do
     pcall(driver.RegisterEvent, driver, event)
 end
 pcall(driver.RegisterUnitEvent, driver, "UNIT_ATTACK_SPEED", "player")
@@ -303,7 +333,7 @@ driver:SetScript("OnEvent", function(_, ...)
     if not pcall(OnEvent, ...) then ns.swingError = true end
 end)
 -- The bar hides with its frame, so a separate frame keeps the clock.
-driver:SetScript("OnUpdate", function() if root:IsShown() or st.on == true or st.start then Refresh() end end)
+driver:SetScript("OnUpdate", function() if root:IsShown() or st.on == true or st.start or hand.start then Refresh() end end)
 pcall(Restart)
 ns.ApplySwingBar()
 end

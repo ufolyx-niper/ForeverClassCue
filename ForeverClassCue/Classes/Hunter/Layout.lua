@@ -12,7 +12,7 @@ local schema={
     },
     extras={
         {label="准备栏",frame="prepPreview",x="prepX",y="prepY",size="prepSize",auto=true},
-        {label="自动射击条",frame="swingRoot",x="swingX",y="swingY",width="swingWidth",height="swingHeight"}
+        {label="攻击计时",frame="swingRoot",x="swingX",y="swingY",width="swingWidth",height="swingHeight"}
     },
     names={track="追踪",mana="补蓝",air="风之优雅",berserking="狂暴",rapid="急速射击",
         wrath="狂野怒火",trueshot="强击光环",sting="毒蛇钉刺",mark="猎人印记"},

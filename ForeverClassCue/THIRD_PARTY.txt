@@ -51,3 +51,179 @@ https://github.com/wowsims/forever/blob/master/ui/specs/hunter/dps/apls/turret_h
 https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/TotemDocumentation.lua
 
 Behavioral reference: EllesmereUI Aura Buff Reminders (Forever hunter tracking). Independent native-widget implementation; no source or assets imported.
+
+2026-12-23  消耗品与职责数据
+FCC 从本地 RaidPack Forever 0.6.2 的 Data、Catalog、Presets 读取物品编号、等价分组和职责起始清单，按 Forever 1.60.1.71619 数据核对已生效的法术与食物效果。未捆绑 RaidPack 的运行代码。
+https://github.com/ufolyx-niper/RaidPackForever
+https://wago.tools/db2/SpellEffect?build=1.60.1.71619
+UI/Preparation.lua 沿用 HunterCue Forever 的 MIT 准备栏布局与拖动逻辑，见 LICENSE-HunterCue-MIT。
+RaidPack 参考资料与许可如下。
+本插件独立实现。物品 ID 和起始推荐参考下列资料。
+Joardee and Hands, WoW Forever Raid Packing List
+https://docs.google.com/spreadsheets/d/1_Al1qqk38XgaKc8MMT7aEtSJ2qYOwmYZEXDTD64Sg_k/edit
+Forever consumables: https://maxdps.com/forever/consumables
+Raid Consumables Planner 1.0.0, Danek
+https://www.curseforge.com/wow/addons/raid-consumables-planner/files/10031115
+Forever stacks and Legacy data:
+https://everlookdb.com/item/17030/ankh
+https://zephras.com/data/forever/enUS/talents/1.60.1.71346.json
+https://www.60.tools/guides/raid-consumables
+The following notice applies to material referenced from Raid Consumables Planner.
+MIT License
+
+Copyright (c) 2026 Danek
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+弹药与副本编号
+https://www.wowhead.com/classic/item=11285/jagged-arrow
+https://www.wowhead.com/classic/item=11284/accurate-slugs
+https://endgametools.com/zh-CN/wow-forever/items/18042
+https://endgametools.com/zh-CN/wow-forever/items/15997
+ForeverRaidAlerts 的 HyjalSummit、BarrowDeeps、OnyxiasLair 模块分别使用地图编号 2981、3052、249。
+
+职业物资与技能等级
+https://questing.wiki/wow-forever/spells/
+https://questing.wiki/wow-forever/spells/1120/
+https://wuxianwow.com/item/6265
+https://www.wowhead.com/forever/cn/spell=1857
+https://wowforever.go-huu.com/zh/items/8952
+https://endgametools.com/zh-CN/wow-forever/items/12643
+https://endgametools.com/zh-CN/wow-forever/items/12404
+https://classicwowforever.com/news/wow-forever-rogue-poisons-bind-on-pickup/
+https://foreverdb.net/zh/item/20844-deadly-poison-v
+毒药交易条件的资料有出入，预设毒药按自行准备处理。各物资目标数量均为可调整的插件默认值。
+
+0.5.0 目录、职业建议、属性持续时间与兑换材料
+https://wow.blizzard.cn/news/24315281/index.html
+https://www.wowhead.com/forever/guide/consumables-elixirs-stacking-overview-guide
+https://www.wowhead.com/forever/spell=16329/juju-might
+https://www.wowhead.com/forever/cn/item=12431
+https://www.wowhead.com/forever/cn/item=11565
+https://www.wowhead.com/forever/guide/classes/hunter/survival/enchants-consumables-pve-dps
+https://www.icy-veins.com/wow-forever/
+https://wuxianwow.com/item/250341
+https://wuxianwow.com/item/11563
+https://wuxianwow.com/item/12460
+物品名称和编号参考无限图鉴及 Forever 客户端数据。职业分组与初始备货量为插件建议。热修调整的是药剂持续时间。
+
+0.6.0 专精推荐、物品属性和来源
+按职业攻略、国服物品数据与现有预设独立整理。起始数量为本插件建议，不代表必须使用的数量。
+对照 Raid Consume Checklist 1.20.0 和 1.14.5 的功能与选品。原项目 All Rights Reserved，未使用其代码、素材或文案。
+https://www.curseforge.com/wow/addons/raid-consume-checklist/files/10425921
+https://www.curseforge.com/wow/addons/raid-consume-checklist/files/10457086
+https://www.icy-veins.com/wow-forever/beast-mastery-hunter-ranged-dps-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/hunter/beast-mastery/enchants-consumables-pve-dps
+https://www.icy-veins.com/wow-forever/marksmanship-hunter-ranged-dps-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/hunter/marksmanship/enchants-consumables-pve-dps
+https://www.icy-veins.com/wow-forever/survival-hunter-melee-dps-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/hunter/survival/enchants-consumables-pve-dps
+https://www.icy-veins.com/wow-forever/elemental-shaman-ranged-dps-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/shaman/elemental/enchants-consumables-pve-dps
+https://www.icy-veins.com/wow-forever/enhancement-shaman-melee-dps-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/shaman/enhancement/enchants-consumables-pve-dps
+https://www.icy-veins.com/wow-forever/restoration-shaman-healer-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/shaman/restoration/enchants-consumables-pve-healer
+https://www.icy-veins.com/wow-forever/arms-warrior-melee-dps-pve-consumables-consumables
+https://www.icy-veins.com/wow-forever/fury-warrior-melee-dps-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/warrior/fury/enchants-consumables-pve-dps
+https://www.icy-veins.com/wow-forever/protection-warrior-tank-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/warrior/protection/enchants-consumables-pve-tank
+https://www.icy-veins.com/wow-forever/holy-paladin-healer-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/paladin/holy/enchants-consumables-pve-healer
+https://www.icy-veins.com/wow-forever/protection-paladin-tank-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/paladin/protection/enchants-consumables-pve-tank
+https://www.icy-veins.com/wow-forever/retribution-paladin-melee-dps-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/paladin/retribution/enchants-consumables-pve-dps
+https://www.icy-veins.com/wow-forever/assassination-rogue-melee-dps-pve-consumables-consumables
+https://www.icy-veins.com/wow-forever/combat-rogue-melee-dps-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/rogue/combat/enchants-consumables-pve-dps
+https://www.icy-veins.com/wow-forever/subtlety-rogue-melee-dps-pve-consumables-consumables
+https://www.icy-veins.com/wow-forever/balance-druid-ranged-dps-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/druid/balance/enchants-consumables-pve-dps
+https://www.icy-veins.com/wow-forever/feral-druid-melee-dps-and-tank-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/druid/feral/enchants-consumables-pve-dps
+https://www.wowhead.com/forever/guide/classes/druid/feral/enchants-consumables-pve-tank
+https://www.icy-veins.com/wow-forever/restoration-druid-healer-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/druid/restoration/enchants-consumables-pve-healer
+https://www.icy-veins.com/wow-forever/arcane-mage-ranged-dps-pve-consumables-consumables
+https://www.icy-veins.com/wow-forever/fire-mage-ranged-dps-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/mage/fire/enchants-consumables-pve-dps
+https://www.icy-veins.com/wow-forever/frost-mage-ranged-dps-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/mage/frost/enchants-consumables-pve-dps
+https://www.icy-veins.com/wow-forever/discipline-priest-healer-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/priest/discipline/enchants-consumables-pve-healer
+https://www.icy-veins.com/wow-forever/holy-priest-healer-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/priest/holy/enchants-consumables-pve-healer
+https://www.icy-veins.com/wow-forever/shadow-priest-ranged-dps-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/priest/shadow/enchants-consumables-pve-dps
+https://www.icy-veins.com/wow-forever/affliction-warlock-ranged-dps-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/warlock/affliction/enchants-consumables-pve-dps
+https://www.icy-veins.com/wow-forever/demonology-warlock-ranged-dps-pve-consumables-consumables
+https://www.icy-veins.com/wow-forever/destruction-warlock-ranged-dps-pve-consumables-consumables
+https://www.wowhead.com/forever/guide/classes/warlock/destruction/enchants-consumables-pve-dps
+https://wuxianwow.com/item/7676
+https://wuxianwow.com/item/13442
+https://wuxianwow.com/item/250949
+https://foreverchanges.pro/item/274387/swiftfeather-arrow
+https://wuxianwow.com/item/274388
+https://wow.blizzard.cn/news/24315281/index.html
+https://wuxianwow.com/item/18262
+https://www.wowhead.com/forever/item%3D287980/elemental-sharpening-stone
+https://wow.blizzard.cn/news/24310968/
+https://wuxianwow.com/item/13928
+https://wuxianwow.com/item/277500
+https://wuxianwow.com/item/277501
+https://wuxianwow.com/item/277502
+https://wuxianwow.com/item/250335
+https://wuxianwow.com/item/9187
+https://wuxianwow.com/item/250328
+https://wuxianwow.com/item/250338
+https://wuxianwow.com/item/250340
+https://wuxianwow.com/item/247755
+https://wuxianwow.com/item/9088
+https://wuxianwow.com/item/21151
+https://wuxianwow.com/item/18284
+https://wuxianwow.com/item/9224
+https://goldcap.gg/zh/forever/cn/items/250954
+https://wuxianwow.com/item/250953
+https://goldcap.gg/zh/forever/cn/items/250951
+https://wuxianwow.com/item/260814
+https://wuxianwow.com/item/9421
+https://wuxianwow.com/item/250329
+https://wuxianwow.com/item/13445
+https://wuxianwow.com/item/250333
+https://wuxianwow.com/item/250341
+https://wuxianwow.com/item/20747
+https://www.wowhead.com/forever/guide/consumables-elixirs-stacking-overview-guide
+https://wuxianwow.com/item/20520
+https://wuxianwow.com/item/12662
+https://wuxianwow.com/item/12460
+https://www.wowhead.com/forever/item%3D12654/doomshot
+https://theforeverera.com/zh-cn/items/6373/
+https://wowforeverhelper.com/item/250343/elixir-of-nature-power
+https://goldcap.gg/zh/forever/cn/items/18262
+https://wuxianwow.com/item/12451
+https://wuxianwow.com/item/21546
+https://wuxianwow.com/item/9264
+https://wuxianwow.com/item/3824
+https://wuxianwow.com/item/13455
+https://wuxianwow.com/item/250943
+https://wuxianwow.com/item/250937
+https://wuxianwow.com/item/20750

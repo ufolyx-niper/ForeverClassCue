@@ -270,8 +270,11 @@ function E.Menu()
         end
     end
     button("切换模块   "..label(id).."  ›",function()
-        selected=(id+1)%(4+#(ns.layoutSchema.extras or {}))
-        if ns.layoutSchema.rows[selected] and ns.layoutSchema.rows[selected].empty then selected=0 end
+        local count=4+#(ns.layoutSchema.extras or {})
+        selected=(id+1)%count
+        while ns.layoutSchema.rows[selected] and ns.layoutSchema.rows[selected].empty do
+            selected=(selected+1)%count
+        end
         selectedKey=nil;armed=nil;E.Menu()
     end)
     local function grow(field,caption)

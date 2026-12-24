@@ -25,7 +25,8 @@ local function scanAuras(unit,filter)
         if id then
             local count=num(field(row,"applications"))
             local ends=num(field(row,"expirationTime"))
-            index[id]={count=count,left=ends and ends>0 and math.max(0,ends-A.Now()) or nil}
+            index[id]={count=count,left=ends and ends>0 and math.max(0,ends-A.Now()) or nil,
+                expires=ends,instance=num(field(row,"auraInstanceID"))}
         else unknown=true end
     end
     return index
@@ -68,13 +69,10 @@ local function cost(id,kind,pointSpender)
     if resource==kind or amount==0 or kind==nil then return amount,resource,conditional end
 end
 n.ReadAPI.PowerCost=cost
-local function known(id)
-    local yes=call(IsPlayerSpell,id)
-    if type(yes)~="boolean" then yes=call(C_SpellBook and C_SpellBook.IsSpellKnown,id) end
-    return yes==true
-end
+n.SpellFacts.budgetCost=cost
+local function known(id) return A.Learned(id)==true end
 -- Only known GCD-sensitive spells may serve as a negative GCD witness.
-local anchors={SHAMAN={403,8042,331},PALADIN={635,19750,21084},DRUID={5176,774,5185,1082,779}}
+local anchors={MAGE={133,116},SHAMAN={403,8042,331},PALADIN={635,19750,21084},DRUID={5176,774,5185,1082,779}}
 -- An affirmative active clock always blocks casting. A nil, inaccessible,
 -- or disabled result is not proof that this client lacks the spell.
 local function reference(id,missing)
@@ -132,6 +130,17 @@ end
 function n.LiveReader(driver)
     local s=driver.session
     local read={moving=moving}
+    -- Remember only the previously chosen approaching spell, never its
+    -- readiness, target permissions or painted visibility. Carry cannot renew.
+    local lastApproach
+    function read.selected(v,main)
+        local hint=main and main.kind=="wait" and v.forecast and v.forecast[main.id]
+        if hint and hint.dueAt then
+            lastApproach={id=main.id,target=v.target,serial=v.serial,config=v.config,
+                shape=v.shape,rev=v.revision,frame=v.frame,due=hint.dueAt,
+                expires=hint.carry and hint.untilTime or v.now+HANDOFF}
+        else lastApproach=nil end
+    end
     local cache,cacheID,epoch,checkedAt
     function read.invalidateTalents()
         cache,cacheID,checkedAt=nil,nil,nil
@@ -164,6 +173,12 @@ function n.LiveReader(driver)
         local index=auras[key]
         if index[id] then return true,index[id].count,index[id].left end
         if index.complete then return false end
+    end
+    -- Optional public identity. Keep read.aura's return contract for old adapters.
+    function read.effect(unit,id,filter)
+        local yes=read.aura(unit,id,filter)
+        if yes==true then return auras[unit..":"..filter][id] end
+        if yes==false then return false end
     end
     local lastPower,spend,loss,stamp,signal,resourceSignal,latest
     local finisher,previousPoints,previousTarget,gcdEnd
@@ -224,6 +239,7 @@ function n.LiveReader(driver)
     end
     local forecast=driver.spec.forecast and n.Forecast.new(s.timers,driver.spec.observeDuration)
     driver.cancelForecast=function(id)
+        if lastApproach and lastApproach.id==id then lastApproach=nil end
         local key=s.byID[id]
         local w=key and watching[s.timers.key(key,id)]
         if w then w.clear,w.first=nil,nil end
@@ -259,10 +275,11 @@ function n.LiveReader(driver)
     end
     -- A queued SENT may precede the previous success. Only START can
     -- establish the basis of an uninterrupted hard cast in that case.
+    local flow=driver.spec.continuity
     local fillers=driver.spec.castFill
     local function isFiller(id) return fillers and fillers[s.byID[id]] end
     driver.quote=function(ticket,event,at)
-        if not ticket or not isFiller(ticket.id) then return end
+        if not ticket or not (isFiller(ticket.id) or flow and flow.cast[s.byID[ticket.id]]) then return end
         local p=D.power(0,driver.spec.fixedMana)
         local fee,kind,gated=cost(ticket.id,0)
         local q={serial=s.serial,at=at,version=s.version,limit=p and p.limit,
@@ -301,11 +318,55 @@ function n.LiveReader(driver)
             fee=q.fee,left=remain,finish=a.finish/1000},"candidate"
     end
 
+    -- Never construct a budget from a hidden value or use a later quote
+    -- to finance an earlier cast. The intent expires with this one read.
+    -- An earlier cast can finish between SENT and START and raise the
+    -- active rank's price. Only its grey intent can use the new quote.
+    -- A conflicting quote remains invalid for the budget and the ledger.
+    local function repriced(req,q,t)
+        local sent=req.sentQuote
+        return flow.dynamic and flow.dynamic[s.byID[req.id]] and not isFiller(req.id)
+            and sent and not sent.gated and sent.fee and sent.fee>0 and q.fee>sent.fee
+            and sent.serial+1==q.serial and req.serialAtSend==sent.serial
+            and latest and latest.id==req.id and latest.serial==q.serial
+            and latest.version>sent.version and latest.version<q.version
+            and latest.target==t.target and latest.shape==t.shape
+            and latest.config==t.config and latest.revision==t.revision and not latest.revoked
+    end
+    local function intent(t,p,hidden,g)
+        local a=t.reading
+        local req=a and s.count==1 and s.pending[a.key]
+        local q=req and req.startQuote
+        if not q or not req.sentQuote or req.stopped or not flow.cast[s.byID[a.id]]
+            or q.serial~=t.serial or q.version<s.allDirty or not q.fee or q.gated
+            or (q.conflict and not repriced(req,q,t))
+            or req.id~=a.id or req.selection~=t.target or req.config~=t.config
+            or req.shape~=t.shape or req.revision~=t.revision or t.now>=req.deadline
+            or g==nil or moving()~=false then return end
+        if not hidden and (not p or not q.value or p.limit~=q.limit or p.kind~=0) then return end
+        -- Even a transition to hidden mana cannot erase a known shortfall.
+        local bound=q.value and q.value-q.fee
+        if p then
+            if spend and not (signal and signal>spend.version and resourceSignal
+                and resourceSignal.kind=="MANA" and resourceSignal.version>spend.version) then return end
+            bound=math.min(p.value,bound)
+        end
+        if spend and spend.strict and spend.bound then
+            bound=math.min(bound or spend.bound,spend.bound-q.fee)
+        end
+        if bound and bound<0 then return end
+        return {sample=t,ticket=a.key,id=a.id,finish=a.finish/1000,bound=bound,rows={}}
+    end
+
     local function ledger(e,k)
         local payment={at=e.now,version=s.version,serial=e.serial,power=lastPower}
         if not isFiller(e.id) then
-            local amount,unit=cost(e.id,k,points and points.finishers[s.byID[e.id]])
+            local amount,unit,conditional=cost(e.id,k,points and points.finishers[s.byID[e.id]])
             payment.zero=amount==0 and unit==k
+            if s.during and not spend and not loss and not conditional and amount and amount>0
+                and unit==k and lastPower and lastPower.kind==k then
+                payment.expected=lastPower.value-amount
+            end
             return payment
         end
         payment.strict=true
@@ -332,17 +393,7 @@ function n.LiveReader(driver)
     local accept=s.accept
     s.accept=function(e)
         if accept and accept(e)~=true then return false end
-        if forecast and e.config==s.config and e.shape==s.shape then
-            local key=s.byID[e.id]
-            local mods=driver.spec.modifiers and driver.spec.modifiers(s.revision)
-            forecast.start(key and s.timers.key(key,e.id),e,mods)
-            local timer=key and s.timers.key(key,e.id)
-            local length=timer and s.timers.duration(timer,timer,mods)
-            if timer and (driver.spec.observeDuration or length) then
-                watching[timer]={id=e.id,serial=e.serial,at=e.now,config=e.config,shape=e.shape,
-                    version=s.version,rev=s.revision,length=length and length<=60 and length or nil}
-            end
-        end
+        n.Forecast.receipt(forecast,watching,driver.spec,s,e)
         if points and (not e.origin or e.origin==s.target) and (not e.selection or e.selection==s.target) then
             local key=s.byID[e.id]
             if points.finishers[key] then
@@ -356,10 +407,9 @@ function n.LiveReader(driver)
         end
         local k=driver.spec.fixedMana and 0 or (lastPower and lastPower.kind)
         spend=ledger(e,k)
-        latest={id=e.id,at=e.now,version=s.version,serial=e.serial,target=s.target,
+        latest={id=e.id,at=e.now,version=s.version,serial=e.serial,target=s.target,selection=e.selection,
             config=e.config,shape=e.shape,revision=s.revision}
-        local length=driver.spec.gcd and driver.spec.gcd[e.id]
-        if length then gcdEnd=e.now+length end
+        gcdEnd=s:globalEnd(driver.spec,e,gcdEnd)
         signal=nil;resourceSignal=nil
         return true
     end
@@ -451,13 +501,26 @@ function n.LiveReader(driver)
         local function settled(row)
             return not row or (signal and signal>row.version and t.now-row.at>=1.5)
         end
+        read.transition=transition and not settled(transition) and "shape"
+            or loss and not settled(loss) and "unknown" or nil
+        -- A confirmed spell with a fresh mana notification and a subsequent
+        -- cooldown sample can resume single-spell checks before the old timeout.
+        -- Never promote this evidence to a resource balance.
+        local current=flow and kind==0 and latest and latest.serial==t.serial
+            and latest.config==t.config and latest.shape==t.shape and latest.revision==t.revision
+            and not latest.revoked and not read.transition and t.now>=latest.at
+            and flow.cast[s.byID[latest.id]] and not loss
+        local updated=current and signal and signal>latest.version and resourceSignal
+            and resourceSignal.kind=="MANA" and resourceSignal.version>latest.version
+            and (source==29515 or source==61304) and g==true and free
         local limited=driver.spec.perSpell and hidden and driver.spec.allowedPower[kind]
-            and g==true and free and settled(spend) and settled(loss) and settled(transition)
+            and g==true and free and (settled(spend) or updated) and settled(loss) and settled(transition)
         -- Advisory visuals have no access to action authorization. The last
         -- spend must have been acknowledged by a later cooldown notification.
+        local press,pressed,expiry=s:pressWindow(t)
         local projection,horizon
         if driver.spec.forecast and live and control==true and (p or hidden) and settled(loss)
-            and settled(transition) and (free or s.count==1) then
+            and settled(transition) and (free or s.count==1 or press) then
             local last=latest and latest.serial==t.serial and latest.config==t.config
                 and latest.shape==t.shape and latest.revision==t.revision
                 and latest.at<=t.now and latest or nil
@@ -483,8 +546,8 @@ function n.LiveReader(driver)
                 and call(UnitExists,"target")==true
                 and call(UnitCanAttack,"player","target")==true
                 and call(UnitIsDeadOrGhost,"target")==false and last.at+1.5 or nil
-            if normal or (fresh and g==false) or (deadline and t.now<deadline) or newTarget or s.count==1 then
-                projection={normal=normal,active=g==false and fresh,gcdID=source,retarget=newTarget,
+            if normal or (fresh and g==false) or (deadline and t.now<deadline) or newTarget or s.count==1 or press then
+                projection={press=press,pressed=pressed,expiry=expiry,normal=normal,active=g==false and fresh,gcdID=source,retarget=newTarget,
                     deadline=deadline,paid=paid}
             end
         end
@@ -499,8 +562,58 @@ function n.LiveReader(driver)
             calibrated=powerOK==true and gOK,alive=live,controlled=control~=true,
             casting=not castOK or cast~=nil,channeling=not chOK or channel~=nil,
             unresolved=not free or not after or spend~=nil or loss~=nil}
+        -- After an independent instant, recheck just the registered next
+        -- family. Require both post-success notifications, then observe
+        -- the source cooldown and the other spell separately in this sample.
+        local policy=driver.spec.capabilities and driver.spec.capabilities.parallel
+        if policy and policy.recheck and hidden and kind==0 and not limited and g==true
+            and (source==29515 or source==61304) and live and control==true and free and exists==true
+            and latest and spend and not spend.strict and spend.serial==t.serial
+            and latest.serial==t.serial and not latest.revoked and latest.config==t.config
+            and latest.revision==t.revision and latest.shape==t.shape and latest.target==t.target
+            and latest.selection==t.target and latest.at<=t.now and t.now-latest.at<1.5
+            and settled(transition) and settled(loss) and (not loss or loss.version<latest.version)
+            and s.during and s.during[latest.id] and policy.ids[latest.id]
+            and signal and signal>latest.version and resourceSignal
+            and resourceSignal.kind=="MANA" and resourceSignal.version>latest.version then
+            o.afterKey=policy.recheck[latest.id]
+        end
+        -- Keep the real global lock intact. Clear evidence for one ability
+        -- may survive it, but never a change of form, pending cast or loss.
+        read.offReason=nil
+        if s.during and g==false then
+            local acknowledged=not latest or (signal and signal>latest.version)
+            local resourceUpdated=not spend or spend.zero or (resourceSignal
+                and resourceSignal.kind==powerName[kind] and resourceSignal.version>spend.version)
+            if not live or control~=true or not free or exists~=true then read.offReason="busy"
+            elseif read.classic=="disabled" or read.retail=="disabled" or read.transition then read.offReason="sync"
+            elseif not acknowledged then read.offReason="clock"
+            elseif p and powerOK then o.offBudget="value"
+            elseif p and spend and paidSample and resourceUpdated and spend.expected==p.value
+                and spend.power and spend.power.limit==p.limit then
+                -- This exact debit is sufficient for one instant only. Do not
+                -- shorten the ordinary reconciliation or mark the frame free.
+                o.offBudget="debit"
+            elseif hidden and driver.spec.perSpell and driver.spec.allowedPower[kind]
+                and resourceUpdated and not (spend and spend.strict) then o.offBudget="single"
+            else read.offReason="power" end
+        end
+        if flow and live and control==true and exists==true and (hidden or p) and kind==0
+            and not read.transition and g~=nil and chOK and not channel and castOK then
+            o.updated=updated==true
+            if cast then
+                o.intent=intent(t,p,hidden,g)
+            elseif free and (not loss or settled(loss)) then
+                local untilTime=latest and latest.at+1.5
+                if g==false or (current and t.now<untilTime) then
+                    o.intentUntil=g==true and untilTime or nil
+                    o.intentIdle=true
+                end
+            end
+        end
         read.castReason=nil
-        if fillers and s.count==1 and castOK and cast and chOK and not channel and live
+        if flow and s.count>1 then read.castReason="queue" end
+        if fillers and (not flow or t.reading and isFiller(t.reading.id)) and s.count==1 and castOK and cast and chOK and not channel and live
             and control==true and exists==true and settled(transition) then
             o.reading,read.castReason=budget(t,p,g,horizon)
         end
@@ -511,25 +624,24 @@ function n.LiveReader(driver)
     function read.spell(t,o,id)
         if not integer(id) or id==0 or o.sample~=t then return {} end
         local usable,oom,ok=pair(C_Spell and C_Spell.IsSpellUsable,id)
-        local inRange,readable=spell("IsSpellInRange",id,"target")
-        local via
-        if n.active=="PALADIN" and readable and inRange==nil and id==20271 then
-            local name=spell("GetSpellName",id)
-            if type(name)=="string" then
-                inRange=spell("IsSpellInRange",name,"target")
-                via="name"
-            end
+        local caps=driver.spec.capabilities
+        local facts=caps and caps.spellFacts or (not caps and n.SpellFacts)
+        local inRange,via
+        if facts then
+            inRange,via=facts.range(id,"target",caps and caps.rangeNames and caps.rangeNames[id])
+        else
+            inRange=spell("IsSpellInRange",id,"target")
         end
         local info=spell("GetSpellInfo",id)
         local resolved=num(field(info,"spellID"))
         local ms=num(field(info,"castTime"))
-        local fee,kind,conditional=cost(id,o.expectedPower,points and points.finishers[s.byID[id]])
-        local cd=D.cooldown(id)
+        local fee,kind,conditional=n.SpellFacts.budgetCost(id,o.expectedPower,points and points.finishers[s.byID[id]])
+        local cd=D.cooldown(id,facts)
         local k=s.byID[id]
         k=k and s.timers.key(k,id)
         local ready=cd.ready
         local dirty=k and math.max(s.dirty[k] or 0,s.allDirty)
-        if not k or (resolved and resolved~=id) then ready=nil;ok=false;fee=nil;ms=nil
+        if not k or (resolved and resolved~=id) or (caps and caps.requireID and resolved~=id) then ready=nil;ok=false;fee=nil;ms=nil
         else
             local row=prior[id]
             if not row or row.dirty~=dirty then
@@ -541,8 +653,40 @@ function n.LiveReader(driver)
             end
             if ready==true and s.dirty[k] and s.dirty[k]>=s.allDirty then
                 local noCD=#(s.timers.family[k] or {})<=1 and num(call(GetSpellBaseCooldown,id))==0
-                if not (row.active or (s.uncertain[k]==dirty and signal and signal>dirty and t.now-row.at>=.5) or (noCD and (o.gcd.confirmed or o.limited) and o.gcd.clear and t.now-row.at>=.5)) then ready=nil end
+                local rearmed=flow and o.updated and flow.repeatable[k] and noCD and cd.active==false
+                    and s.paid[k]==t.serial and s.uncertain[k]~=dirty
+                if not (rearmed or row.active or (s.uncertain[k]==dirty and signal and signal>dirty and t.now-row.at>=.5) or (noCD and (o.gcd.confirmed or o.limited) and o.gcd.clear and t.now-row.at>=.5)) then ready=nil end
             elseif ready==true and s.ambiguous and s.ambiguous==dirty and not (signal and signal>dirty) then ready=nil end
+            -- Inspect readiness after dirty/paid checks but before the
+            -- normal path requires a clear global clock. Do not infer it
+            -- from a merged duration, a timer estimate or a display mask.
+            if o.offBudget and s.during and s.during[id] then
+                if not (ready==true and cd.enabled==true and cd.active==false)
+                    or (s.dirty[k] and s.dirty[k]>=s.allDirty and not row.active) then
+                    read.offReason="own"
+                elseif not (resolved==id and ms==0 and inRange==true and ok and usable==true
+                    and oom==false and fee and kind==o.expectedPower and not conditional) then
+                    read.offReason="spell"
+                elseif o.offBudget~="single" and not (o.power and o.power.sample==t
+                    and o.power.kind==kind and o.power.value>=fee
+                    and (o.offBudget=="debit" or o.power.confirmed and o.power.through==t.serial)) then
+                    read.offReason="power"
+                else
+                    o.offRows=o.offRows or {}
+                    o.offRows[id]={sample=t,ready=true,affordable=true,confirmed=true,
+                        through=t.serial,checkedAt=t.version}
+                end
+            end
+            if o.afterKey and resolved==id and cd.enabled==true then
+                if id==latest.id and cd.active==true and cd.ready~=true
+                    and s.paid[k]==t.serial and s.dirty[k]==latest.version then
+                    o.afterObserved=true
+                elseif id~=latest.id and s.byID[id]==o.afterKey and ready==true and cd.active==false
+                    and inRange==true and ms==0 and ok and usable==true and oom==false
+                    and fee and kind==o.expectedPower and conditional==false then
+                    o.recheck={id=id,sample=t,through=t.serial,checkedAt=t.version,confirmed=true,ready=true,affordable=true}
+                end
+            end
             if ready==true and not o.gcd.confirmed and not o.limited then ready=nil end
         end
         -- A short grey bridge covers the frame between the press and the
@@ -600,12 +744,26 @@ function n.LiveReader(driver)
             local fresh=not (s.ambiguous and s.ambiguous==dirty and not (signal and signal>dirty))
             local advice,untilTime,pending,availableSoon,bridge,due,clearHint
             local seconds=cd.remaining and cd.remaining>0 and cd.remaining or nil
-            if s.count==1 then
+            local registered=s.cadence and s.cadence[s.byID[id]]
+            local carry
+            if s.count>0 and registered then
+                if q.pressed==id and usable and inRange==true and ms==0 and not conditional then
+                    advice,untilTime,pending="wait",q.expiry,q.press
+                end
+            elseif s.count==1 then
                 local ticket,req=next(s.pending)
                 if req and req.id==id and req.sentAt then
                     advice,untilTime,pending="wait",req.sentAt+.45,ticket
                 end
-            elseif fresh and (not usable or cd.ready==nil) and cd.ready~=false and not left
+            elseif fresh and registered and q.active and cd.ready==nil and cd.active==nil
+                and usable and inRange==true and ms==0 and not conditional and lastApproach
+                and lastApproach.id==id and lastApproach.frame+1==t.frame
+                and lastApproach.target==t.target and lastApproach.serial==t.serial
+                and lastApproach.rev==t.revision and lastApproach.shape==t.shape
+                and lastApproach.config==t.config and t.now<lastApproach.expires
+                and lastApproach.due<=t.now+n.Forecast.approach and (not left or left<=n.Forecast.approach) then
+                advice,untilTime,bridge,carry="wait",lastApproach.expires,true,true
+            elseif fresh and (not registered or usable) and (not usable or cd.ready==nil) and cd.ready~=false and not left
                 and observed and observed.target==t.target and observed.serial==t.serial
                 and observed.rev==t.revision and observed.seenAt and t.now>=observed.seenAt
                 and t.now-observed.seenAt<HANDOFF and o.gcd.clear==false and inRange==true then
@@ -626,7 +784,12 @@ function n.LiveReader(driver)
                 elseif verified and (q.normal or q.active) and
                     (cd.ready==false or (q.normal and cd.active==true)) then
                     advice="wait"
-                    if q.active and seconds and o.horizon and seconds<=o.horizon+.1 then advice="next" end
+                    if q.active and seconds and o.horizon and seconds<=o.horizon+.1 then
+                        -- A known shorter personal wait must not draw a global
+                        -- sweep over the period in which this skill is free.
+                        if s.during and s.during[id] then availableSoon=true
+                        else advice="next" end
+                    end
                 elseif due or (q.active and left and cd.active==true) then
                     advice="wait"
                 elseif q.retarget and verified and inRange==true and cd.active==true
@@ -662,7 +825,13 @@ function n.LiveReader(driver)
             if advice then
                 o.forecast=o.forecast or {}
                 local estimated=advice=="wait" and not pending and not availableSoon and not bridge and not seconds and left
+                local remaining=seconds or estimated
+                local timedWait=registered and q.normal and advice=="wait" and not (bridge or pending)
+                    and usable and ms==0 and not conditional and inRange==true and cd.active==true
+                    and remaining and remaining>0
                 o.forecast[id]={sample=t,gcdID=q.gcdID,kind=advice,through=t.serial,checkedAt=t.version,
+                    approach=timedWait and remaining<=n.Forecast.approach+.000001 or false,carry=carry,
+                    dueAt=timedWait and (t.now+remaining) or carry and lastApproach.due or nil,
                     seconds=seconds or estimated or nil,estimate=estimated and source or nil,
                     untilTime=untilTime,pending=pending,availableSoon=availableSoon==true,
                     retarget=q.retarget~=nil,clearHint=clearHint==true,
@@ -671,12 +840,134 @@ function n.LiveReader(driver)
                     elapsed=due==true,bridge=bridge,settling=not fresh or pending~=nil or bridge==true,spent=latest and latest.id==id and t.now-latest.at<1.5}
             end
         end
+        -- A fresh, unambiguous spell probe can support a grey plan while
+        -- the player's current cast or the resource confirmation is pending.
+        -- This does not modify ready, limited, power, or castPreview.
+        if flow and k and flow.preview[k] and (o.intent or o.intentIdle) and inRange==true and usable==true
+            and oom==false and ok and resolved==id and cd.enabled==true and ms and ms>=0
+            and kind==0 and fee and not conditional and (not o.power or o.power.value>=fee)
+            and not (s.ambiguous and s.ambiguous==dirty and not (signal and signal>dirty)) then
+            local a=o.intent
+            local paidHere=s.paid[k]==t.serial
+            local repeatable=flow.repeatable[k] and num(call(GetSpellBaseCooldown,id))==0
+            local witnessed=observed and observed.active and cd.active==false
+            local clear=cd.ready==true and (witnessed or not left and (ready==true or repeatable or not s.dirty[k]))
+            local merged=repeatable and o.gcd.clear==false and cd.active==true and cd.ready==nil and not left
+            local atEnd=a and left and left>0 and left<=a.finish-t.now and source=="read"
+            local allowed=clear or merged or atEnd
+            if a then
+                local sourceKey=s.byID[a.id]
+                local ownGroup=s.timers.edges[sourceKey]
+                if (k==sourceKey and not repeatable) or (ownGroup and ownGroup[k])
+                    or (a.bound and fee>a.bound) then allowed=false end
+            end
+            if paidHere and not repeatable and (not observed or not observed.active) then allowed=false end
+            local existing=o.forecast and o.forecast[id]
+            if allowed and (a or not existing or existing.kind~="next") then
+                local row={sample=t,through=t.serial,checkedAt=t.version,kind="wait",confirmed=true,
+                    untilTime=o.intentUntil,intent=true}
+                if a then a.rows[id]=row
+                else
+                    o.forecast=o.forecast or {}
+                    o.forecast[id]=row
+                end
+            end
+        end
+        if flow and o.forecast and k and flow.locked[k] and latest
+            and s.paid[k]==t.serial and t.now-latest.at<1.5 and o.gcd.clear==false then
+            o.forecast[id]=nil
+        end
         if ready~=nil then
             o.spells[id]={sample=t,ready=ready,affordable=ok and usable==true and oom==false,confirmed=true,through=t.serial,checkedAt=t.version}
         end
         if not ok or type(usable)~="boolean" or type(oom)~="boolean" then usable=nil;oom=nil end
         return {id=id,usable=usable,oom=oom,range=inRange,via=via,
-            cast=ms and ms>=0 and ms/1000 or nil,ready=ready,cost=fee,kind=kind}
+            cast=ms and ms>=0 and ms/1000 or nil,ready=ready,cost=fee,kind=kind,conditional=conditional}
     end
     return read
+end
+
+-- Track a consumed effect until a complete absence or evidence of a new
+-- application. No raw aura objects or secret fields cross this boundary.
+function n.EffectHistory()
+    local last,spent={},{}
+    local api={}
+    function api.consume(key)
+        if last[key]~=false then spent[key]=last[key] or true end
+    end
+    function api.observe(key,row,remainingCharges,permanent)
+        if row==false then
+            last[key],spent[key]=false,nil
+            return nil,"absent"
+        end
+        if not row or (not (permanent and row.expires==0) and (not row.left or row.left<=0)) then
+            if last[key]==false then last[key]=nil end
+            return nil,"unknown"
+        end
+        local old=spent[key]
+        if type(old)=="table" then
+            local newID=old.instance and old.instance>0 and row.instance and row.instance>0 and row.instance~=old.instance
+            local extended=old.expires and old.expires>0 and row.expires and row.expires>old.expires+.05
+            local changed=remainingCharges and old.count and row.count and
+                old.count>0 and row.count>0 and old.count~=row.count
+            if newID or extended or changed then spent[key]=nil end
+        end
+        last[key]=row
+        if spent[key] then return nil,"spent" end
+        return row,"present"
+    end
+    return api
+end
+
+-- Adapted from Classes/Hunter/Sting.lua (GPL-2.0-only). One instance per effect and selection.
+function n.EffectRetry(FLIGHT,RESULT_WINDOW,FAILURE_WINDOW,BACKOFF,RAPID_RETRY,waiting,absent,unknown)
+    -- Retry pacing is per target selection, never a persistent immunity judgment.
+    -- Only a positively attributed player cast or a real aura observation feeds it.
+    local retry
+    local R={}
+    function R.reset()
+        retry=nil
+    end
+
+    function R.cast(now)
+        if retry and now>=retry.castAt and retry.pauseUntil and now<retry.pauseUntil then return end
+        local previous=retry
+        retry={castAt=now}
+        if previous and not previous.pauseUntil and now>=previous.castAt then
+            retry.rapid=now-previous.castAt<=RAPID_RETRY
+            if previous.absentAt and now-previous.absentAt<=FAILURE_WINDOW then
+                retry.previousAbsence=previous.absentAt
+            end
+        end
+    end
+
+    function R.observe(now,active)
+        if not retry then return end
+        local age=now-retry.castAt
+        if active==true or age<0 then retry=nil;return end
+        if retry.pauseUntil then
+            if now>=retry.pauseUntil then retry=nil end
+            return
+        end
+        if age>RESULT_WINDOW then
+            if age>FAILURE_WINDOW then retry=nil end
+            return
+        end
+        if age<FLIGHT or retry.absentAt then return end
+        if active==false then
+            retry.absentAt=now
+            if retry.previousAbsence and now-retry.previousAbsence<=FAILURE_WINDOW then
+                retry.reason=absent;retry.pauseUntil=now+BACKOFF
+            end
+        elseif retry.rapid then
+            retry.reason=unknown;retry.pauseUntil=retry.castAt+RAPID_RETRY
+        end
+    end
+
+    function R.reason(now)
+        if not retry or now<retry.castAt then return nil end
+        if retry.pauseUntil and now<retry.pauseUntil then return retry.reason end
+        if now-retry.castAt<FLIGHT then return waiting end
+    end
+    return R
 end

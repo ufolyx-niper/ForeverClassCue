@@ -15,86 +15,16 @@ local order={"aurasSecretFlag","auraFirstId","targetGUID","gcdActive","gcdDurati
     "cdActive","oom","range","playerMoving","classification","healthMax","level","baseCooldown","talent","stingBox","markBox","ammoID","ammoCount"}
 local scenes={world="野外",party="五人副本",raid="团本",boss="团本首领战"}
 local sceneOrder={"world","party","raid","boss"}
--- "missing": the interface does not exist. "secret": protected value.
--- "none": nothing to read (for example no debuff on the target).
-local function Read(fn,...)
-    if type(fn)~="function" then return nil,"missing" end
-    local ok,v=pcall(fn,...)
-    if not ok then return nil,"secret" end
-    if issecretvalue and issecretvalue(v) then return nil,"secret" end
-    return v,"ok"
-end
-local function Field(t,k)
-    if type(t)~="table" then return nil,"none" end
-    return Read(function() return t[k] end)
-end
-local function Scene()
-    local ok,inside,kind=pcall(IsInInstance)
-    if not ok or (issecretvalue and (issecretvalue(inside) or issecretvalue(kind))) then return "world" end
-    if inside~=true then return "world" end
-    if kind=="raid" then
-        local query=C_InstanceEncounter and C_InstanceEncounter.IsEncounterInProgress or IsEncounterInProgress
-        local busy=Read(query)
-        return busy==true and "boss" or "raid"
-    end
-    return kind=="party" and "party" or "world"
-end
-local function Count(scene,name,result)
-    local db=FCCProbe
-    db[scene]=type(db[scene])=="table" and db[scene] or {}
-    local row=db[scene][name]
-    if type(row)~="table" then row={};db[scene][name]=row end
-    row[result]=math.min(1e9,(tonumber(row[result]) or 0)+1)
-end
+local P=ns.ReadAPI.Probe
+local Read,Field,Scene=P.read,P.field,P.scene
+local function Count(scene,name,result) P.count(FCCProbe,scene,name,result) end
 function ns.ProbeTick(s)
     if not ns.db or not ns.db.probe or not s or not s.inCombat or not s.target then return end
     if s.now<nextAt and nextAt-s.now<=1 then return end
     nextAt=s.now+1
     if type(FCCProbe)~="table" then FCCProbe={} end
     local scene=Scene()
-    local flag,how=Read(C_Secrets and C_Secrets.ShouldAurasBeSecret)
-    Count(scene,"aurasSecretFlag",how~="ok" and how or flag==true and "yes" or "no")
-    local aura,auraHow=Read(C_UnitAuras and C_UnitAuras.GetAuraDataByIndex,"target",1,"HARMFUL")
-    if auraHow~="ok" then Count(scene,"auraFirstId",auraHow)
-    elseif aura==nil then Count(scene,"auraFirstId","none")
-    else
-        local id,idHow=Field(aura,"spellId")
-        Count(scene,"auraFirstId",idHow=="ok" and (type(id)=="number" and "ok" or "none") or idHow)
-    end
-    local guid,guidHow=Read(UnitGUID,"target")
-    Count(scene,"targetGUID",guidHow=="ok" and (type(guid)=="string" and "ok" or "none") or guidHow)
-    local info,infoHow=Read(C_Spell and C_Spell.GetSpellCooldown,61304)
-    local active,activeHow=Field(info,"isActive")
-    Count(scene,"gcdActive",infoHow~="ok" and infoHow or activeHow=="ok" and (type(active)=="boolean" and "ok" or "none") or activeHow)
-    local object,objectHow=Read(C_Spell and C_Spell.GetSpellCooldownDuration,61304,false)
-    if objectHow~="ok" or object==nil then Count(scene,"gcdDuration",objectHow~="ok" and objectHow or "none")
-    else
-        local left,leftHow=Read(function() return object:GetRemainingDuration() end)
-        Count(scene,"gcdDuration",leftHow=="ok" and (type(left)=="number" and "ok" or "none") or leftHow)
-    end
-    local speed,speedHow=Read(GetUnitSpeed,"player")
-    Count(scene,"moving",speedHow=="ok" and (type(speed)=="number" and "ok" or "none") or speedHow)
-    local id=ns.known and ns.known.arcane
-    if id then
-        local own,ownHow=Read(C_Spell and C_Spell.GetSpellCooldownDuration,id,true)
-        if ownHow~="ok" or own==nil then
-            Count(scene,"ownZero",ownHow~="ok" and ownHow or "none");Count(scene,"ownRemaining",ownHow~="ok" and ownHow or "none")
-        else
-            local zero,zeroHow=Read(function() return own:IsZero() end)
-            Count(scene,"ownZero",zeroHow=="ok" and (type(zero)=="boolean" and "ok" or "none") or zeroHow)
-            local left,leftHow=Read(function() return own:GetRemainingDuration() end)
-            Count(scene,"ownRemaining",leftHow=="ok" and (type(left)=="number" and "ok" or "none") or leftHow)
-        end
-        local usable,usableHow=Read(C_Spell and C_Spell.IsSpellUsable,id)
-        Count(scene,"usable",usableHow=="ok" and (type(usable)=="boolean" and "ok" or "none") or usableHow)
-        local okPair,_,noMana=pcall(C_Spell.IsSpellUsable,id)
-        Count(scene,"oom",not okPair and "secret" or (issecretvalue and issecretvalue(noMana)) and "secret" or type(noMana)=="boolean" and "ok" or "none")
-        local cd,cdHow=Read(C_Spell and C_Spell.GetSpellCooldown,id)
-        local flag,flagHow=Field(cd,"isActive")
-        Count(scene,"cdActive",cdHow~="ok" and cdHow or flagHow=="ok" and (type(flag)=="boolean" and "ok" or "none") or flagHow)
-        local range,rangeHow=Read(C_Spell and C_Spell.IsSpellInRange,id,"target")
-        Count(scene,"range",rangeHow=="ok" and (type(range)=="boolean" and "ok" or "none") or rangeHow)
-    end
+    P.sample(FCCProbe,scene,ns.known and ns.known.arcane)
     local function Simple(name,kind,fn,...)
         local v,vHow=Read(fn,...)
         Count(scene,name,vHow=="ok" and (type(v)==kind and "ok" or "none") or vHow)

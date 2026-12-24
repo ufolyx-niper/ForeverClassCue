@@ -184,6 +184,7 @@ function ns.ClockTick(now,casting)
     else c.barGone=nil end
 end
 function ns.ClockStart(key,now)
+    if ns.global.byKey[key] and ns.global.byKey[key].seconds==0 then return end
     c.starts[key]=now
     if now+GCD>c.gcdEnd then c.gcdEnd=now+GCD;c.gcdStart=now end
 end
@@ -211,7 +212,10 @@ function ns.ClockCast(key,now,members)
     local started=c.starts[key];c.starts[key]=nil
     if c.provisional and c.provisional.key==key then c.provisional=nil end
     if not (started and now-started<=6) then started=now-(LAG[key] or 0) end
-    if started+GCD>c.gcdEnd then c.gcdEnd=started+GCD;c.gcdStart=started end
+    local rule=ns.global.byKey[key]
+    if (not rule or rule.seconds~=0) and started+GCD>c.gcdEnd then
+        c.gcdEnd=started+GCD;c.gcdStart=started
+    end
     c.last[key]=now;c.set=c.set or {}
     for _,member in ipairs(ns.family[key] or members or {key}) do
         c.set[member]=now

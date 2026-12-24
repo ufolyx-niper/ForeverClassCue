@@ -31,7 +31,7 @@ ns.RegisterModule("PALADIN", "Session", function()
         end
     end
 
-    local tasks = {take = true, clean = true, heal = true, area = true}
+    local tasks = {heal = true, area = true}
     function S:assign(kind, token, expires, page, target)
         if not tasks[kind] or not positive(token) or token <= self.token
             or not number(expires) or page ~= self.page or target ~= self.target then return false end
@@ -101,13 +101,6 @@ ns.RegisterModule("PALADIN", "Session", function()
             if seen <= self.floor then self.completed[seen] = nil end
         end
         for _, member in ipairs(P.cooldowns.family[key]) do self.paid[member] = revision end
-        if self.task and (target == nil or target == self.target) then
-            local kind = self.task.kind
-            if (kind == "take" and (key == "Judgement" or key == "SwiftJudgement"))
-                or (kind == "clean" and (key == "Cleanse" or key == "Purify")) then
-                self.task = nil
-            end
-        end
         return true
     end
 end)

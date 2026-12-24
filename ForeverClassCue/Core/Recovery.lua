@@ -29,7 +29,7 @@ function ns.Recovery(s,v,x,now)
     if x.rune~=true or amount<1500 then return end
     local hp,max,threshold=x.health,x.maxHealth,x.healthPercent or 80
     if not finite(hp) or not finite(max) or hp>max or not finite(threshold)
-        or threshold<70 or threshold>100 or hp<math.max(2000,math.ceil(max*threshold/100)) then return end
+        or threshold<70 or threshold>100 or hp<ns.Supply.healthFloor(max,threshold) then return end
     local demon,dark=item(x[12662],12662,v),item(x[20520],20520,v)
     if demon==nil or dark==nil then return end
     -- Both kinds share a cooldown. Conflicting positive inventories
@@ -39,4 +39,59 @@ function ns.Recovery(s,v,x,now)
         local id=dark and (not demon or x.darkFirst==true) and 20520 or 12662
         return {kind="rune",id=id,healthSafe=true,through=v.serial}
     end
+end
+
+-- Presentation inputs only. This path never creates an action receipt.
+local supply={potion=13444,demon=12662,dark=20520,minimum=1500,large=2250}
+ns.Supply=supply
+function supply.reset(s)
+    s.potion,s.rune,s.untilTime=nil,nil,nil
+end
+function supply.options(maximum,potions,runes,first,item)
+    local pot=potions and maximum>=supply.large and item(supply.potion)
+    local selected
+    if runes then
+        local other=first==supply.dark and supply.demon or supply.dark
+        local a,blockedA=item(first)
+        local b,blockedB=item(other)
+        if not blockedA and not blockedB then selected=a and first or b and other or nil end
+    end
+    return pot,selected
+end
+function supply.settling(s,now,pot,rune)
+    if (s.potion and not pot) or (s.rune and rune~=s.rune) then s.untilTime=now+.8 end
+    s.potion,s.rune=pot,rune
+    return s.untilTime and now<s.untilTime
+end
+function supply.healthFloor(maximum,percent)
+    return math.max(2000,math.ceil(maximum*percent/100))
+end
+
+-- Resolve an entire cooldown category before honoring its priority.
+-- Unknown inventory/cooldown or a reserved usable sibling vetoes this
+-- group only. Ordering and allowed purposes belong to the caller.
+function supply.group(members,allowed,item)
+    local pick
+    for _,row in ipairs(members) do
+        local ready,blocked=item(row[1],true)
+        if blocked then return nil,"blocked" end
+        if ready and allowed[row[2]] then
+            if row[2]=="reserve" then return nil,"held" end
+            if not pick and row[3]~=false then
+                pick={id=row[1],purpose=row[2],minimum=row[3] or supply.minimum}
+            end
+        end
+    end
+    return pick,pick and pick.purpose or "none"
+end
+
+-- Two mutually exclusive deficit intervals, usable with native curves.
+-- Selection never inspects an alpha or changes the spendable balance.
+function supply.bands(maximum,first,second)
+    if first and first.minimum>maximum then first=nil end
+    if second and second.minimum>maximum then second=nil end
+    if not first then return second and {second} end
+    if not second or second.minimum>=first.minimum then return {first} end
+    second.limit=first.minimum
+    return {first,second}
 end

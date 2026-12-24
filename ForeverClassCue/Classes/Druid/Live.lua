@@ -98,10 +98,7 @@ end
 local function scan(state,config,revision)
     local learned={}
     local function known(id)
-        local value=call(IsPlayerSpell,id)
-        if type(value)~="boolean" then
-            value=call(C_SpellBook and C_SpellBook.IsSpellKnown,id)
-        end
+        local value=ns.ReadAPI.Learned(id)
         if type(value)=="boolean" then learned[id]=value;return value end
     end
     local book=D.book(config,revision,known)
@@ -363,6 +360,14 @@ local function statuses(out,c,v,decision)
     if v.targetFresh then
         out.left=out.left or c.effect
         out.rake=out.rake or c.rake
+        -- The maintained aura may be a lower rank than the next cast.
+        -- Keep generic action fields empty if Watch promotes it to main.
+        local left,effect=out.left,c.effect
+        if bear(r.form) and effect and D.byID[effect.id]=="Lacerate" and D.byID[left.id]=="Lacerate" then
+            local stacks,seconds=effect.count,effect.seconds
+            if D.natural(stacks) and stacks>=1 and stacks<=5 then left.lacerateStacks=stacks end
+            if num(seconds) and seconds>0 then left.lacerateSeconds=seconds end
+        end
     end
     local function timer(slot,key)
         local id=c.book.known[key]

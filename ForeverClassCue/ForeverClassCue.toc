@@ -1,17 +1,21 @@
 ## Interface: 16001
 ## Title: Forever Class Cue
-## Notes: Next ability cues for Hunter, Shaman, Paladin and Druid. Manual play only.
-## Notes-zhCN: 猎人、萨满、圣骑士和德鲁伊的技能推荐与状态提醒。输入 /fcc 打开设置。
+## Notes: Ability cues for five classes in WoW Forever, plus food and flask reminders for all nine.
+## Notes-zhCN: 九职业练级与团本准备。猎人、萨满、圣骑士、德鲁伊、法师另有战斗提示。输入 /fcc 打开设置。
 ## Author: ufolyx-niper
-## Version: 1.3.0
+## Version: 1.4.0
 ## X-FCC-Channel: release
 ## SavedVariables: ForeverClassCueAccount
 ## SavedVariablesPerCharacter: ForeverClassCueCharacter, FCCHawkState, FCCProbe, FCCSniperProbe, FCCCombatLog
+Core/Consumables.lua
 Core/GameRead.lua
+Core/SpellFacts.lua
 Core/CombatLog.lua
 Core/Router.lua
 Core/CueCore.lua
 Core/NextAction.lua
+Core/ActionCycle.lua
+Core/AttackTimer.lua
 Core/SharedCooldown.lua
 Core/CombatSession.lua
 Core/CombatDriver.lua
@@ -29,6 +33,8 @@ Core/Profiles.lua
 UI/Profiles.lua
 UI/LayoutEditor.lua
 Core/LiveProfile.lua
+UI/AttackBar.lua
+UI/Preparation.lua
 UI/LiveHUD.lua
 UI/LiveOptions.lua
 Core/LiveHost.lua
@@ -36,6 +42,7 @@ Classes/Hunter/Preset.lua
 Classes/Hunter/Layout.lua
 Classes/Hunter/Cast.lua
 Classes/Hunter/Data.lua
+Classes/Hunter/Capabilities.lua
 Classes/Hunter/Hawks.lua
 Classes/Hunter/Targets.lua
 Classes/Hunter/Engine.lua
@@ -67,7 +74,12 @@ Classes/Druid/Live.lua
 Classes/Paladin/Data.lua
 Classes/Paladin/Session.lua
 Classes/Paladin/Policy.lua
+Classes/Paladin/Capabilities.lua
 Classes/Paladin/Live.lua
+Classes/Mage/Data.lua
+Classes/Mage/Policy.lua
+Classes/Mage/Capabilities.lua
+Classes/Mage/Live.lua
 Classes/Shaman/Data.lua
 Classes/Shaman/Book.lua
 Classes/Shaman/Ledger.lua

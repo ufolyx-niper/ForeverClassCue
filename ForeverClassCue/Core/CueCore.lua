@@ -69,3 +69,76 @@ function C.displayReason(enabled,preview,blocked,eligible,requested,reason)
     if requested then return "requested" end
     return reason or "empty"
 end
+
+-- Keep positive ranks across a partial retry, but never across a page change.
+function C.retryRanks(ranks,read,prior,missing)
+    if not prior or not next(prior) then return C.confirmed(ranks,read) end
+    local retry={}
+    for key in pairs(missing) do retry[key]=ranks[key] end
+    local known,ids,unknown=C.confirmed(retry,read)
+    for key,id in pairs(prior) do
+        if not retry[key] then known[key]=id;ids[id]=key end
+    end
+    return known,ids,unknown
+end
+
+-- Stable lower bound for a range of target counts. Separate state per owner.
+-- Restore neither target identity nor permission from a suspended count.
+function C.targetWindow(levels,hold,confirm)
+    local T={}
+    local eps=.000001
+    function T.New() return {effective=1,since={}} end
+    function T.Category(count)
+        for i=#levels,1,-1 do if count>=levels[i] then return levels[i] end end
+        return 1
+    end
+    local function expire(t,now)
+        if not t.last or now<t.last or now-t.last>hold+eps then
+            t.effective,t.last,t.low=1,nil,nil
+            t.since={}
+        end
+    end
+    function T.Suspend(t,now)
+        t.since={}
+        expire(t,now)
+        return t.effective
+    end
+    function T.Observe(t,now,count)
+        expire(t,now)
+        if t.last and now-t.last>2*confirm+.001 then t.since={} end
+        t.last=now
+        local n=T.Category(count)
+        if n<t.effective then
+            local low=t.low or {since=now,most=n}
+            low.most=math.max(low.most,n)
+            t.low=low
+            if now-low.since>=confirm-eps then
+                t.effective=low.most
+                t.low=n<low.most and {since=now,most=n} or nil
+            end
+        else t.low=nil end
+        for _,k in ipairs(levels) do
+            if count<k then t.since[k]=nil
+            else
+                t.since[k]=t.since[k] or now
+                if now-t.since[k]>=confirm-eps then t.effective=math.max(t.effective,k) end
+            end
+        end
+        return t.effective
+    end
+    return T
+end
+
+-- A pair of public range probes may disagree. Never guess a direction.
+function C.distance(ranged,melee,longShot,beyond,arc,auto)
+    -- A single explicit failure still merits an alert if the other
+    -- probe is unavailable. Never derive a direction from conflicting reads.
+    if ranged~=false then
+        if ranged~=nil or not ((arc and arc.range==false) or (auto and auto.range==false)) then return end
+        if (arc and arc.range==true) or (auto and auto.range==true) then return "调距离" end
+    end
+    local far=longShot==true or beyond
+    if melee==true then return far and "调距离" or "后退" end
+    if longShot==true or (far and melee==false) then return "靠近" end
+    return "调距离"
+end

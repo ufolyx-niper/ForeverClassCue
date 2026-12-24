@@ -22,6 +22,7 @@ local function icon(parent,key)
     overlay:SetAllPoints(b);overlay:EnableMouse(false)
     overlay:SetFrameLevel((b.cd:GetFrameLevel() or 0)+2)
     b.edge=S.Edge(overlay,S.C.accent)
+    b.stacks=false
     b.gold=false
     if n.Watch.spec(key) then
         b.gold=n.GoldBorder(b)
@@ -32,6 +33,19 @@ local function icon(parent,key)
     b.count=overlay:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
     b.count:SetPoint("TOPRIGHT",overlay,"TOPRIGHT",-1,-1)
     b.count:SetTextColor(1,.92,.50)
+    local caps=n.ClassAdapter and n.ClassAdapter.capabilities
+    if key=="left" and n.active=="DRUID" or caps and caps.stackSlots and caps.stackSlots[key] then
+        b.stacks=overlay:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+        b.stacks:SetPoint("BOTTOMLEFT",overlay,"BOTTOMLEFT",1,1)
+        b.stacks:Hide()
+    end
+    b.gap=false
+    if n.ClassAdapter and n.ClassAdapter.sealFilter and key==n.ClassAdapter.nativeSlot then
+        b.gap=overlay:CreateTexture(nil,"ARTWORK")
+        b.gap:SetPoint("LEFT",overlay,"LEFT",1,0)
+        b.gap:SetSize(3,10);b.gap:SetColorTexture(1,.68,.28,1)
+        b.gap:Hide()
+    end
     b.flag=overlay:CreateTexture(nil,"ARTWORK")
     b.flag:SetPoint("TOPLEFT",overlay,"TOPLEFT",1,-1)
     b:Hide()
@@ -44,10 +58,11 @@ local function geometry(mask)
     local k=math.min(w/1920,h/1080)
     local side=(d.mainSize+d.stingSize)/2+d.cueSpacing
     local p={k=k,q=k*d.jointScale/100,x=d.x*k,y=d.y*k,sting=-side,mark=side,side=d.stingSize,hawkY=-68}
-    local sizes={left=d.stingSize,right=d.stingSize}
+    local right=n.layoutSchema.sides[2] or "right"
+    local sizes={left=d.stingSize,[right]=d.stingSize}
     for _,key in ipairs(n.layoutSchema.rows[1].keys) do sizes[key]=d.topSize end
     for _,key in ipairs(n.layoutSchema.rows[2].keys) do sizes[key]=L.burstSize end
-    if mask then for k in pairs(sizes) do if k~="left" and k~="right" and not mask[k] then sizes[k]=nil end end end
+    if mask then for k in pairs(sizes) do if k~="left" and k~=right and not mask[k] then sizes[k]=nil end end end
     L.Plan(n.layoutSchema,d.modules,sizes,p,d,w,h,0,0)
     if not p.custom then
         local x,y=w/2-12*k,h/2-12*k
@@ -61,12 +76,17 @@ end
 function n.BuildLiveHUD(a,state)
     local root=CreateFrame("Frame",nil,UIParent)
     n.hud=root
+    if a.capabilities and a.capabilities.mainHand then n.attackBar=n.BuildAttackBar() end
     root:SetMovable(true);root:EnableMouse(false)
     local cells,anchors={},{}
     n.liveCells=cells
     for _,k in ipairs({"main","left","right","rake","top1","top2","top3","bottom1","bottom2","bottom3","bottom4"}) do
         cells[k]=icon(root,k)
     end
+    local policy=a.capabilities and a.capabilities.parallel
+    local side=policy and policy.key
+    if side and not cells[side] then cells[side]=icon(root,side) end
+    local anchor=side or "main"
     local native,example,choice
     local layers={}
     n.choiceLayers=layers
@@ -101,7 +121,8 @@ function n.BuildLiveHUD(a,state)
         holder:Hide();holder:SetAllPoints(choice);holder:EnableMouse(false)
         local clip=gate(holder,holder,"fcc-"..key.."-judgement","player",ids,"HELPFUL|PLAYER",true)
         if key=="upkeep" then clip=gate(holder,clip,"fcc-existing-judgement","target",a.effectFilter,"HARMFUL|PLAYER",false) end
-        local b=icon(clip,"conditional")
+        local b=icon(clip,side or "conditional")
+        if b.gold then n.SizeGold(b.gold,46,true) end
         b:SetAllPoints(holder);b.capacity=12;b.caption:SetWidth(45)
         b.bg:SetColorTexture(.03,.045,.055,1)
         sizeText(b.caption,11);sizeText(b.count,11)
@@ -110,12 +131,32 @@ function n.BuildLiveHUD(a,state)
     local function buildChoice()
         choice=CreateFrame("Frame",nil,root)
         choice:EnableMouse(false);choice:Hide()
-        choice:SetFrameLevel((cells.main:GetFrameLevel() or 0)+24)
-        choice:SetPoint("CENTER",cells.main,"CENTER");choice:SetSize(46,46)
+        choice:SetFrameLevel((cells[anchor]:GetFrameLevel() or 0)+24)
+        choice:SetPoint("CENTER",cells[anchor],"CENTER");choice:SetSize(46,46)
         n.choiceRoot=choice
         pcall(layer,"damage",a.damageFilter)
         n.maintenanceBound=pcall(layer,"upkeep",a.upkeepFilter)
         return layers.damage~=nil or layers.upkeep~=nil
+    end
+    -- Presence-only player filters are independent of the action and
+    -- class-specific single native slot. Never query native children.
+    local procLayers={}
+    local function createProc(m)
+        local holder=CreateFrame("Frame",nil,root)
+        holder:Hide();holder:EnableMouse(false);holder:SetSize(46,46)
+        local clip=gate(holder,holder,"fcc-proc-"..m.key,"player",m.filter,"HELPFUL|PLAYER",true)
+        local b=icon(clip,m.key)
+        b:SetAllPoints(holder);b.capacity=12;b.caption:SetWidth(45)
+        sizeText(b.caption,12)
+        n.SizeGold(b.gold,46,true)
+        procLayers[m.key]={holder=holder,cell=b}
+    end
+    if a.capabilities and a.capabilities.procs and not n.LayoutLockedByCombat() then
+        pcall(C_AddOns and C_AddOns.LoadAddOn,"Blizzard_AuraContainer")
+        for _,m in ipairs(a.capabilities.procs) do
+            if m.filter then pcall(createProc,m) end
+        end
+        n.procLayers=procLayers
     end
     local nativeKey=a.nativeSlot or "top1"
     if a.mount then
@@ -154,38 +195,76 @@ function n.BuildLiveHUD(a,state)
         n.liveBound=false
     end
     local function clear(b)
+        if b.cleared==true then return end
         if b.last then b.cd:Clear();b.last=nil end
         if b.gold then b.gold:Hide() end
+        if b.stacks then b.stacks:Hide() end
+        if b.gap then b.gap:Hide() end
         b.flag:Hide();b:Hide()
+        b.cleared=true
     end
     local function paint(b,v)
         if v and v.kind=="placeholder" then
-            clear(b);b.icon:SetTexture(nil);b.caption:SetText(v.label)
+            clear(b);b.cleared=false;b.lastCaption=nil
+            b.icon:SetTexture(nil);b.caption:SetText(v.label)
             b.caption:Show();b.flag:Hide();b.count:Hide()
             S.Paint(b.caption,tints.placeholder);b:Show()
             return
         end
         if not v or not tints[v.kind] or type(v.id)~="number" or v.id<=0 then clear(b);return end
-        local color=tints[v.kind]
+        local burst=n.active=="SHAMAN" and b.watchKey=="bottom1" and (v.id==425336 or v.id==16166)
+        if burst and not n.preview then
+            local state=v.kind=="ready" and "ready" or (v.kind=="cooldown" or v.kind=="native") and "cd"
+            if not n.Visibility.accepts(n.db,"bottom1",state) then clear(b);return end
+        end
+        -- Only cache writes on the ordinary cells owned by this renderer.
+        -- A native clip paint must always run in full, including failure handling.
+        b.cleared=false
+        local ordinary=cells[b.watchKey]==b
+        local plan=v.castPlan or v.queuePlan
+        local color=plan and tints.next or tints[v.kind]
         local action=v.kind=="action"
         if b.last~=v.id then
-            local tex=n.ReadAPI.SpellAPI("GetSpellTexture",v.id)
+            local tex
+            if v.item then tex=v.item else tex=n.ReadAPI.SpellAPI("GetSpellTexture",v.id) end
             b.icon:SetTexture(tex or 134400)
             b.last=v.id
         end
-        b.icon:SetDesaturated(v.kind=="cooldown" or v.kind=="missing" or v.kind=="wait")
+        b.icon:SetDesaturated(v.kind=="cooldown" or v.kind=="missing" or v.kind=="wait" and not plan)
         b.edge.Set(color)
-        if b.gold then b.gold:SetShown(n.Watch.highlight(b.watchKey)) end
+        if b.gold then
+            local lit=v.boost~=false and n.Watch.highlight(b.watchKey,v.boost)
+            if n.active=="SHAMAN" and b.watchKey=="bottom1" then lit=lit and v.kind=="ready" end
+            b.gold:SetShown(lit)
+        end
+        if b.gap then b.gap:SetShown(v.kind=="missing") end
         b.flag:SetShown(action or v.kind=="opportunity")
         b.flag:SetSize(action and 6 or 3,action and 6 or 9)
         b.flag:SetColorTexture(color[1],color[2],color[3],1)
-        local label=b.watchKey=="conditional" and v.kind~="action" and (v.kind=="wait" and "等待" or "下个") or v.label or ""
-        b.caption:SetText(label)
+        local label=(b.watchKey=="conditional" or b.watchKey==side) and v.kind~="action" and (v.kind=="wait" and "等待" or "下个") or v.label or ""
+        if not ordinary or b.lastCaption~=label then
+            b.caption:SetText(label);b.lastCaption=label
+        end
         S.Paint(b.caption,color)
-        b.caption:SetShown(n.db.cueLabels and label~="" and #label<=b.capacity)
+        b.caption:SetShown((plan or v.position~=nil or n.db.cueLabels) and label~="" and #label<=b.capacity)
         local seconds=v.seconds and v.seconds>0 and math.ceil(v.seconds)
-        b.count:SetText(seconds and ((v.estimate and "~" or "")..tostring(seconds)) or v.rank and ("R"..v.rank) or v.count and tostring(v.count) or "")
+        local digits=seconds and ((v.estimate and "~" or "")..tostring(seconds)) or v.rank and ("R"..v.rank) or v.count and tostring(v.count) or ""
+        if not ordinary or b.lastDigits~=digits then
+            b.count:SetText(digits);b.lastDigits=digits
+        end
         b.count:SetShown(seconds~=nil or v.count~=nil or v.rank~=nil)
+        if b.stacks then
+            -- Never render aura seconds on the central action when the side slot is hidden.
+            local stacks,remain=v.stacks or v.lacerateStacks,v.lacerateSeconds or (v.stacks and v.seconds)
+            b.stacks:SetShown(stacks~=nil)
+            if stacks or remain then
+                b.caption:Hide()
+                b.stacks:SetText(stacks and tostring(stacks) or "")
+                local clock=remain and tostring(math.ceil(remain)) or ""
+                b.count:SetText(clock);b.lastDigits=clock
+                b.count:SetShown(remain~=nil)
+            end
+        end
         local show=v.kind=="cooldown" or v.kind=="native"
         local obj
         if v.kind=="next" and v.gcdID then obj=n.ReadAPI.SpellAPI("GetSpellCooldownDuration",v.gcdID,false)
@@ -221,15 +300,61 @@ function n.BuildLiveHUD(a,state)
         n.choiceRequest=failed and (requested and "partial" or "failed") or (requested and "requested" or "none")
         choice:SetShown(requested)
     end
-    function n.PaintLive(output,timing)
+    -- Closing the whole HUD is a transition. Subsequent samples still run
+    -- through observe/choose so expiring debuffs cannot leave a stale latch.
+    local closed=false
+    -- Siblings of the regular cell, never consumers of its alpha.
+    -- Keep health and mana on different frames so their masks compose.
+    local bands={}
+    if a.capabilities and a.capabilities.supplyBands then
+        cells.bottom1.band=false
+        for i=1,2 do
+            local gate=CreateFrame("Frame",nil,root)
+            gate:SetAllPoints(cells.right);gate:EnableMouse(false);gate:Hide()
+            local b=icon(gate,"right")
+            b.band,gate.band=false,false
+            b:SetAllPoints(gate)
+            bands[i]={gate=gate,cell=b}
+        end
+        n.liveBands=bands
+    end
+    local function drawBand(layer,row,slot)
+        local gate,b=layer.gate,layer.cell
+        local tex=n.ReadAPI.Call(C_Item and C_Item.GetItemIconByID,row.id)
+        if type(tex)~="number" or tex<=0 then return end
+        if row.purpose=="rune" then
+            if not n.DrawHealthGate(gate,slot.floor) then return end
+        else gate:SetAlpha(1) end
+        paint(b,{id=row.id,item=tex,kind="present",label=({rune="符文",gem="宝石",potion="大蓝"})[row.purpose]})
+        n.DrawManaBand(b,slot.current,slot.maximum,row.minimum,row.limit)
+        gate:Show()
+    end
+    local distance={kind="placeholder",label="距离"}
+    local distanceLabel=false
+    function n.PaintLive(output,timing,rangeHint)
         local editing=n.preview
         local visible=editing or (n.db.cueEnabled and not n.liveFault)
+        if not visible and closed then return end
+        for _,layer in ipairs(bands) do layer.gate:Hide() end
+        local showDistance=visible and rangeHint==true and not editing
+            and output and not output.main and not output.conditional or false
+        if distanceLabel~=showDistance then
+            local label=cells.main.caption
+            label:ClearAllPoints()
+            if showDistance then label:SetPoint("CENTER",cells.main,"CENTER")
+            else label:SetPoint("BOTTOM",cells.main,"BOTTOM",0,1) end
+            distanceLabel=showDistance
+        end
+        closed=false
         timing=timing or n.Visibility.context()
         local function allowed(key)
             return editing or visible and n.Visibility.open(n.db,key,timing)
         end
         local view=visible and (editing and (example or a.preview) or output) or nil
-        paintChoice(n.nativeChoiceBound and allowed("main") and not editing and view and n.db.main
+        -- Output-only hint for the recorder. This is not a visibility probe.
+        n.liveMainGate=nil
+        paintChoice(n.nativeChoiceBound and allowed(anchor) and not editing and view and n.db.main
+            and n.cue and n.cue.items[anchor] and n.Watch.enabled(anchor,n.db,n.Watch.current)
             and n.ReadAPI.Call(UnitAffectingCombat,"player")==true
             and n.ReadAPI.Call(UnitIsDeadOrGhost,"player")==false and view.conditional or nil)
         local aura=view and view[nativeKey]
@@ -253,10 +378,45 @@ function n.BuildLiveHUD(a,state)
         n.Watch.paint(view,visible,editing,timing)
         for k,b in pairs(cells) do
             local slot=view and view[k]
-            if not allowed(k) or k==nativeKey and overlay or n.Watch.native[k] or not n.Watch.enabled(k,n.db,n.Watch.current) then clear(b)
-            elseif n.cue and n.cue.items[k] then paint(b,slot)
-            else clear(b) end
+            local layer=procLayers[k]
+            if layer and not (slot and slot.nativeProc) then layer.holder:Hide() end
+            if not allowed(k) or k==nativeKey and overlay or n.Watch.native[k] or not n.Watch.enabled(k,n.db,n.Watch.current) then
+                if layer then layer.holder:Hide() end
+                if k=="main" then n.liveMainGate="condition" end
+                clear(b)
+            elseif n.cue and n.cue.items[k] then
+                if slot and slot.nativeProc then
+                    clear(b)
+                    if layer and not editing and n.ReadAPI.Call(UnitIsDeadOrGhost,"player")==false then
+                        if pcall(paint,layer.cell,slot) then layer.holder:Show() else layer.holder:Hide() end
+                    elseif layer then layer.holder:Hide() end
+                elseif k=="main" and showDistance then
+                    paint(b,distance)
+                    b.edge.Set(tints.placeholder)
+                    n.liveMainGate="range"
+                else
+                    if k=="right" and slot and slot.kind=="bands" then
+                        clear(b)
+                        for i,row in ipairs(slot.bands) do
+                            local layer=bands[i]
+                            if not pcall(drawBand,layer,row,slot) then layer.gate:Hide() end
+                        end
+                    else
+                        paint(b,slot)
+                        if k=="bottom1" and #bands>0 then
+                            if slot and slot.band then
+                                if not pcall(n.DrawManaBand,b,nil,slot.maximum,slot.band) then clear(b) end
+                            else b:SetAlpha(1) end
+                        end
+                    end
+                end
+                if k=="main" and slot and slot.kind~="placeholder" and b.last then n.liveMainGate="request" end
+            else
+                if layer then layer.holder:Hide() end
+                clear(b)
+            end
         end
+        closed=not visible
     end
     local toolbar=S.Panel(UIParent,nil,"window")
     toolbar:SetSize(430,68);S.AnchorEditBar(toolbar);toolbar:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -272,6 +432,7 @@ function n.BuildLiveHUD(a,state)
         end
     end
     function n.ApplyUI()
+        closed=false
         if n.LayoutLockedByCombat() then n.liveLayoutDue=true;return end
         local mask
         if a.layout then mask,example=a.layout(state,n.db) end
@@ -292,6 +453,22 @@ function n.BuildLiveHUD(a,state)
                 b.capacity=math.floor((slot.size-1)/size)*3
                 b.caption:SetWidth(slot.size-1)
                 sizeText(b.caption,size);sizeText(b.count,size)
+                if b.stacks then sizeText(b.stacks,size) end
+                local layer=procLayers[key]
+                if layer then
+                    layer.holder:SetScale(slot.size/46)
+                    layer.holder:ClearAllPoints()
+                    layer.holder:SetPoint("CENTER",b,"CENTER")
+                end
+                if key=="right" then
+                    for _,layer in ipairs(bands) do
+                        local cell=layer.cell
+                        cell.capacity=b.capacity
+                        cell.caption:SetWidth(slot.size-1)
+                        sizeText(cell.caption,size)
+                        n.SizeGold(cell.gold,slot.size)
+                    end
+                end
             end
         end
         if native and p.items[nativeKey] then
@@ -305,15 +482,21 @@ function n.BuildLiveHUD(a,state)
             end
         end
         n.Watch.place(p)
+        if n.attackBar then n.attackBar.layout() end
         if a.damageFilter and not choice then
             local ok,built=pcall(buildChoice)
             n.nativeChoiceBound=ok and built==true
         end
-        if choice and n.nativeChoiceBound then choice:SetScale(n.db.mainSize/46) end
+        if choice and n.nativeChoiceBound then
+            local slot=p.items[anchor]
+            choice:Hide()
+            if slot then choice:SetScale(slot.size/46) end
+        end
         root:EnableMouse(n.positioning==true)
         toolbar:SetScale(math.min(1,UIParent:GetWidth()/456))
         toolbar:SetShown(n.preview==true)
         n.Editor.Refresh();n.RefreshEditControls()
+        n.ApplyPrep()
         n.PaintLive()
     end
     root:RegisterForDrag("LeftButton")
@@ -348,6 +531,11 @@ function n.BuildLiveHUD(a,state)
     function n.FinishLive(save)
         if not snapshot then return end
         if n.LayoutLockedByCombat() then save=false;n.liveSuspended=true end
+        if n.attackBar then
+            n.attackBar.stop(save)
+            n.attackBar.cancel()
+        end
+        n.StopPrepDrag(save)
         n.positioning=nil;stop()
         n.Editor.Close();toolbar:Hide();root:EnableMouse(false)
         if not save then n.db=snapshot end
@@ -362,9 +550,7 @@ function n.BuildLiveHUD(a,state)
     toolbar.cancel:SetPoint("LEFT",toolbar.done,"RIGHT",10,0)
     toolbar.reset=S.Button(toolbar,"恢复布局",140,function()
         if n.LayoutLockedByCombat() then return end
-        local base=n.DefaultProfile()
-        for _,key in ipairs({"x","y","jointScale","mainSize","cueSpacing","stingSize","burstSize","topSize","modules"}) do n.db[key]=base[key] end
-        n.Watch.resetPlacement(n.db)
+        n.ResetLiveGeometry()
         n.ApplyUI()
     end)
     toolbar.reset:SetPoint("LEFT",toolbar.cancel,"RIGHT",10,0)

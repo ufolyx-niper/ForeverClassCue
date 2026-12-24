@@ -4,7 +4,7 @@ local _, ns = ...
 ns.RegisterModule("PALADIN", "Live", function()
     local P, api = ns.Paladin, ns.ReadAPI
     local call, field, num = api.Call, api.Field, api.Num
-    local A = {}
+    local A = {capabilities=P.capabilities}
     ns.ClassAdapter = A
     local groups = {11486, 11541, 11559}
     local roles = {holy="神圣", prot="防护", ret="惩戒", basic="基础"}
@@ -26,8 +26,6 @@ ns.RegisterModule("PALADIN", "Live", function()
         {key="reserveJudgement",label="保留审判",default="auto",choices={
             {"auto","仅防护保留"},{"hold","始终保留"},{"allow","不保留"}}},
         {key="main",label="主要动作",default=true},
-        {key="take",label="接手提示",default=true},
-        {key="clean",label="驱散提示",default=true},
         {key="execute",label="愤怒之锤",default=true},
         {key="effect",label="目标效果",default=true},
         {key="seal",label="当前圣印",default=true},
@@ -37,7 +35,9 @@ ns.RegisterModule("PALADIN", "Live", function()
         {key="favor",label="神恩术",default=true},
         {key="timers",label="独立技能和保留审判计时",default=true},
     }
-    A.nativeSlot="top1"
+    -- Keep the positional FCC1 fields for imports without exposing old commands.
+    A.retiredDefaults={take=true,clean=true}
+    A.nativeSlot=P.capabilities.sealSlot
     A.conditionalID=20271
     -- Never inspect native visibility. Each rank is a distinct allowed aura.
     -- Rank-one aura alias. Do not put this in the spellbook, paid-cast
@@ -53,15 +53,9 @@ ns.RegisterModule("PALADIN", "Live", function()
     for seal,effect in pairs(P.upkeep) do
         if P.seals[seal] and P.judgements[effect] then A.upkeepFilter[seal]=true end
     end
-    A.effectFilter=P.judgements
-    local gcd={}
-    for _,key in ipairs({"HolyStrike","HolyShield","Consecration","Exorcism","HammerOfWrath"}) do
-        for _,id in ipairs(P.ranks[key]) do gcd[id]=key=="HammerOfWrath" and 1 or 1.5 end
-    end
-    for id in pairs(P.seals) do gcd[id]=1.5 end
+    A.effectFilter=P.capabilities.target.ids
     A.preview={}
-    A.slotNames={left="目标审判",right="任务提示",top1="当前圣印",top2="法力",top3="回响",
-        bottom1="备用计时",bottom2="审判或守望",bottom3="防护或驱散",bottom4="独立技能"}
+    A.slotNames=P.capabilities.names
 
     local function options(cfg)
         local opt = {}
@@ -89,14 +83,16 @@ ns.RegisterModule("PALADIN", "Live", function()
 
     local function revoke(st)
         st.actor.task,st.detail,st.area,st.areaFrame=nil,nil,nil,nil
-        st.actor.decision,st.actor.conditional=nil,nil
+        st.actor.decision,st.actor.parallel=nil,nil
     end
 
     function A.create()
         local actor = P.new(function() return nil end)
         local st = {actor=actor,serial=0}
-        local spec = {class="PALADIN",forecast=true,gcd=gcd,fixedMana=true,perSpell=true,allowedPower={[0]=true},ranks=P.ranks,timers=P.cooldowns,
-            ignore={[20424]=true,[20414]=true,[20232]=true,[20418]=true,[25902]=true,
+        local spec = {class="PALADIN",capabilities=A.capabilities,forecast=true,gcd=P.global.onSuccess,global=P.global,fixedMana=true,perSpell=true,allowedPower={[0]=true},ranks=P.ranks,timers=P.cooldowns,
+            ignore={[20424]=true,[20414]=true,[20232]=true,[20418]=true,
+                -- Triggered damage and heals are not new presses of Holy Shock.
+                [1311604]=true,[1311605]=true,[25912]=true,[25914]=true,[25911]=true,[25913]=true,[25902]=true,
                 [25903]=true,[1311596]=true,[1280345]=true,[1280346]=true,[1280347]=true,
                 [1280348]=true,[1280349]=true}}
         spec.modifiers=function(revision)
@@ -123,13 +119,8 @@ ns.RegisterModule("PALADIN", "Live", function()
             end
             if P.seals[e.id] then
                 st.damageAt=nil
-                actor.decision,actor.conditional=nil,nil
+                actor.decision,actor.parallel=nil,nil
                 st.awaitSeal,st.sealAt,st.sealSerial,st.emptyAt=e.id,e.now,e.serial,nil
-            end
-            local task = actor.task and actor.task.kind
-            if origin == 0 and ((task == "take" and (key=="Judgement" or key=="SwiftJudgement"))
-                or (task == "clean" and (key=="Cleanse" or key=="Purify"))) then
-                revoke(st) -- result is unknown; do not retry or assume completion
             end
             return true
         end
@@ -267,23 +258,6 @@ ns.RegisterModule("PALADIN", "Live", function()
         local id = num(call(GetInventoryItemID,"player",slot))
         if id and id > 0 then return call(equipLocation,id) end
     end
-    local function dispel()
-        if call(C_Secrets and C_Secrets.ShouldAurasBeSecret) ~= false then return end
-        local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
-        -- Cleanse covers all three types. Only a confirmed disease or poison
-        -- also authorizes the Purify fallback, regardless of aura order.
-        local magic
-        for i=1,40 do
-            local row = call(get,"target",i,"HARMFUL|RAID")
-            if not row then break end
-            local kind = field(row,"dispelName")
-            if kind=="Magic" then magic="magic" end
-            if kind=="Disease" then return "disease" end
-            if kind=="Poison" then return "poison" end
-        end
-        return magic
-    end
-
     local function observe(st,x,read)
         local seal,_,left,certainty = unique(read,"player",sealAuras,"HELPFUL|PLAYER")
         if seal==20154 then x.alias=seal;seal=nil;certainty="display" end
@@ -327,7 +301,6 @@ ns.RegisterModule("PALADIN", "Live", function()
             x.takingHits = call(UnitDetailedThreatSituation,"player","target")==true
                 and call(UnitIsUnit,"targettarget","player")==true and call(UnitAffectingCombat,"target")==true
         elseif st.actor.task then
-            if st.actor.task.kind=="clean" then x.dispel=dispel() end
             if st.actor.task.kind=="heal" and st.detail then
                 x.heal={kind=st.detail,deadline=st.actor.task.expires,margin=0.2,vigilRemaining=remaining}
             end
@@ -345,12 +318,14 @@ ns.RegisterModule("PALADIN", "Live", function()
                     local own = selfCast[key] or P.seals[id]
                     local eligible = own or (allyCast[key] and x.relation=="friend")
                         or (not allyCast[key] and x.relation=="enemy")
+                    if key=="HolyShock" and x.offensiveShock then eligible=true end
                     if key=="HolyStrike" then eligible = eligible and armed end
                     if key=="HolyShield" then eligible = eligible and x.shield==true end
                     x.spells[id] = {usable=field(data,"usable")==true and field(data,"oom")==false,
                         oom=field(data,"oom"),via=field(data,"via"),rawRange=field(data,"range"),
                         rawUsable=field(data,"usable"),rawReady=field(data,"ready"),
                         eligible=eligible==true, inRange=own==true or field(data,"range")==true,
+                        variableCost=field(data,"conditional")==true,
                         cast=num(field(data,"cast")), cost=field(data,"kind")==0 and num(field(data,"cost")) or nil}
                 end
             end
@@ -397,16 +372,18 @@ ns.RegisterModule("PALADIN", "Live", function()
             and x.targetAlive==true and (duty=="ret" or duty=="basic")
             and call(IsMounted)==false and call(UnitOnTaxi,"player")==false
         if x.relation=="enemy" and call(UnitIsPlayer,"target")==false then
-            local _,kind,ok=api.Pair(UnitCreatureType,"target")
-            x.exorcism=ok and (kind==3 or kind==6)
+            x.creature=api.CreatureTypeID("target")
+            x.exorcism=x.creature==3 or x.creature==6
         end
         local npc = x.relation=="enemy" and call(UnitIsPlayer,"target")==false
-        x.tauntable = npc and s.task ~= nil and s.task.kind=="take" and st.detail=="confirm"
+        if not (x.combat and x.alive and x.targetAlive and x.relation=="enemy"
+            and (duty=="basic" or duty=="ret")) then o.afterKey=nil end
+        x.offensiveShock = duty=="ret" and npc and x.targetAlive==true and x.combat==true
         if x.alive == true and type(x.combat)=="boolean" then
             observe(st,x,read)
             if x.combat or x.opener then readSpells(st,t,o,x,read) end
         end
-        return o,{ticket=t,base=o,resource=read.resource,gcd=read.gcd,x=x,npc=npc,token=s.token}
+        return o,{cadence=duty~="holy",ticket=t,base=o,resource=read.resource,gcd=read.gcd,x=x,npc=npc,token=s.token}
     end
 
     -- Build once per layout/configuration. Changes in visibility or cooldown
@@ -438,7 +415,11 @@ ns.RegisterModule("PALADIN", "Live", function()
         local example={role=roles[role]}
         local primary=role=="holy" and (known.HolyShock or known.FlashOfLight or known.HolyLight)
         if role~="holy" then
-            primary=known.HolyStrike or (not timers.bottom2 and known.Judgement) or known.Exorcism
+            primary=known.HolyStrike or (role=="prot" and not timers.bottom2 and known.Judgement) or known.Exorcism
+            if role~="prot" and known.Judgement and not timers.bottom2 then
+                example.judge=icon(known.Judgement,"action","审判")
+                example.judge.boost=true
+            end
         end
         if primary and cfg.main then example.main=icon(primary,"action") end
         local seal=known[P.preferredSeal(st.actor,role)]
@@ -471,15 +452,19 @@ ns.RegisterModule("PALADIN", "Live", function()
         end
         if result.conditional then
             local alt=icon(result.conditional,result.conditionalKind,"审判")
+            alt.boost=alt.kind=="action"
             alt.damage=x.conditional==true
             alt.upkeep=x.maintenanceGate==true
             local f=v.forecast and v.forecast[result.conditional]
             if f then alt.seconds=f.seconds end
             out.conditional=alt
         end
-        if result.condition then
-            slot("right",result.condition,result.kind=="clean" and "action" or "opportunity",
-                result.kind=="take" and "接手" or nil)
+        if result.judge then
+            local kind=result.judgeKind
+            slot("judge",result.judge,kind,kind=="action" and "审判" or (kind=="next" and "下个" or "等待"))
+            local proof=v.forecast and v.forecast[result.judge]
+            out.judge.boost=kind=="action"
+            if kind~="action" and proof then out.judge.seconds=proof.seconds end
         end
         if result.effect then
             slot("left",result.effect,"present",P.vigils[result.effect] and "守望" or "审判")
@@ -547,7 +532,7 @@ ns.RegisterModule("PALADIN", "Live", function()
             return {}
         end
         if not x.combat then revoke(st);x.conditional=false end
-        if not v.targetFresh and not v.limited and not v.forecast then s.decision,s.conditional=nil,nil end
+        if not v.targetFresh and not v.limited and not v.offGCD and not v.forecast then s.decision,s.parallel=nil,nil end
         local duty=P.role(x)
         local reach=x.spells[s.known.HolyStrike]
         local nearby=reach and reach.inRange and reach.eligible and x.moving==false
@@ -559,14 +544,14 @@ ns.RegisterModule("PALADIN", "Live", function()
             st.areaFrame={now=now,target=t.target,config=t.config,shape=t.shape,revision=t.revision,role=duty}
         end
         x.area=st.area~=nil and v.areaTarget==true
-        x.horizon=v.horizon
+        x.horizon,x.lastReceipt=v.horizon,v.lastReceipt
         local fighting=x.combat and x.targetAlive and x.relation=="enemy"
-        if not v.targetFresh and not v.limited and not v.forecast then
+        if not v.targetFresh and not v.limited and not v.offGCD and not v.forecast then
             x.relation,x.targetAlive,x.effect=nil,nil,nil
         end
         if x.targetAlive==false then revoke(st) end
-        x.now,x.revision=now,v.through or ((v.limited or v.forecast) and v.serial)
-        x.limited,x.forecast=v.limited,v.forecast
+        x.now,x.revision=now,v.through or ((v.limited or v.offGCD or v.forecast) and v.serial)
+        x.limited,x.forecast,x.offGCD=v.limited,v.forecast,v.offGCD
         x.free=v.free==true and v.targetFresh==true and v.synced==true and v.gcdClear==true
         x.gcd=v.gcdClear~=true
         if v.power and v.power.kind==0 then x.mana,x.maxMana=v.power.value,v.power.limit end
@@ -576,7 +561,7 @@ ns.RegisterModule("PALADIN", "Live", function()
         end
         local opt=options(cfg)
         local result=P.evaluate(s,x,opt)
-        ctx.support=duty=="holy" or result.kind=="clean"
+        ctx.support=duty=="holy"
         -- Only the display can use a valid numeric sample waiting for calibration.
         local power=ctx.base.power
         if opt.mana and not result.mana and power and power.kind==0 and power.sample==t
@@ -602,13 +587,13 @@ ns.RegisterModule("PALADIN", "Live", function()
         if not x.healthPct and s.known.HammerOfWrath and fighting then st.diag=st.diag.."，斩杀血量未知" end
         if x.area then st.diag=st.diag.."，多目标已确认" end
         if not x.combat then st.diag=st.diag..(x.opener and "，起手" or "，脱战仅显示状态") end
-        if x.combat and opt.main and not result.main and not result.preview and not result.conditional then
+        if x.combat and opt.main and not result.main and not result.preview and not result.conditional and not result.judge then
             if out.role==roles.holy then st.diag=st.diag.."，神圣职责"
             elseif s.task then st.diag=st.diag.."，任务中"
             elseif not fighting then st.diag=st.diag.."，无存活敌对目标"
             elseif not v.free and not v.limited then st.diag=st.diag.."，等待有效读数" end
         end
-        if fighting and not out.main and not out.conditional and (ctx.base.gcd.clear~=false or not st.lastBlock) then
+        if fighting and not out.main and not out.conditional and not out.judge and (ctx.base.gcd.clear~=false or not st.lastBlock) then
             st.lastBlock=st.diag.."，法力"..(ctx.resource or "未知").."，公共冷却"..(ctx.gcd or "未知")
         end
         return out
@@ -621,7 +606,7 @@ ns.RegisterModule("PALADIN", "Live", function()
             return "已取消当前任务。"
         end
         if cmd=="area" then
-            if arg~="confirm" then return "确认多目标安全、未铺奉献且可停留8秒，输入 /fcc area confirm。" end
+            if arg~="confirm" then return "确认群攻安全、未铺奉献且敌人可停留8秒，输入 /fcc area confirm。惩戒可对单个敌人确认。" end
             local r,now=st.areaFrame,num(call(GetTime))
             if not st.actor.known.Consecration then return "未确认已学奉献。" end
             if not r or not now or now<r.now or now-r.now>.5 or st.actor.task or st.actor.target~=r.target
@@ -629,37 +614,27 @@ ns.RegisterModule("PALADIN", "Live", function()
                 return "请站定并选中近战范围内的敌人，确认无其他任务。" end
             st.area={target=r.target,config=r.config,shape=r.shape,revision=r.revision,role=r.role,expires=now+5}
             st.areaFrame=nil
-            return "已允许本次多目标奉献，5秒内有效。"
+            return "已确认本次奉献，5秒内有效。"
         end
-        if cmd~="take" and cmd~="clean" and cmd~="heal" then return nil end
+        if cmd~="heal" then return nil end
         arg=arg or ""
-        if cmd=="take" and arg~="confirm" then
-            return "确认轮到您接手且目标可被嘲讽后，输入 /fcc take confirm。"
-        end
-        if cmd=="heal" and arg~="" and arg~="steady" and arg~="large" and arg~="party" then
+        if arg~="" and arg~="steady" and arg~="large" and arg~="party" then
             return "治疗任务可选 /fcc heal、/fcc heal steady、/fcc heal large 或 /fcc heal party。"
         end
-        if cmd=="clean" and arg~="" then return "请使用 /fcc clean。" end
         local last,now,s=st.last,num(call(GetTime)),st.actor
         if not last or not now or now<last.now or now-last.now>0.5 or last.page~=s.page
             or last.target~=s.target or call(UnitAffectingCombat,"player")~=true
             or living("target")~=true or relation()~=last.relation then
             return "当前目标尚未确认。"
         end
-        if cmd=="take" then
-            if last.role~="prot" or not last.npc or last.relation~="enemy" then
-                return "接手需要防护策略和可嘲讽的敌方目标。"
-            end
-        elseif last.relation~="friend" or (cmd=="heal" and last.role~="holy") then
+        if last.relation~="friend" or last.role~="holy" then
             return "请选择友方目标。治疗任务需要神圣策略。"
         end
-        local seconds=cmd=="heal" and 10 or 5
+        local seconds=10
         if not s:assign(cmd,s.token+1,now+seconds,s.page,s.target) then return "任务未生效。" end
         st.area=nil
         st.detail=arg~="" and arg or nil
         st.last=nil
-        if cmd=="heal" then return "已记录治疗请求，复核目标后提示，限时 10 秒。" end
-        if cmd=="clean" then return "已记录驱散请求，复核目标后提示，限时 5 秒。" end
-        return "已记录接手请求，复核目标后提示，限时 5 秒。"
+        return "已记录治疗请求，复核目标后提示，限时 10 秒。"
     end
 end)

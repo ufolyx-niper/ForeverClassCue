@@ -37,7 +37,7 @@ ns.RegisterModule("PALADIN", "Policy", function()
             or not number(a.cast) or a.cast < 0 then return end
         if a.cast > 0 and (instant or x.moving ~= false) then return end
         if x.gcd ~= false then
-            local judge = key == "Judgement" or key == "SwiftJudgement"
+            local judge = P.global.during[id]==true
             if not judge or x.gcd ~= true or a.duringGCD ~= true then return end
         end
         return id
@@ -134,7 +134,8 @@ ns.RegisterModule("PALADIN", "Policy", function()
     -- A single max-rank priority list for each duty. The same loop filters
     -- untrained ranks, unavailable situational skills and reserved actions.
     local priorities={
-        ret={"Judgement","HammerOfWrath","HolyStrike","Exorcism","Consecration"},
+        parallel={"Judgement"},
+        ret={"HammerOfWrath","HolyStrike","HolyShock","Exorcism","Consecration"},
         prot={"HolyShield","Consecration","HolyStrike","Judgement","Exorcism"},
     }
     local function eligible(key,x,opt,judge)
@@ -144,12 +145,12 @@ ns.RegisterModule("PALADIN", "Policy", function()
         if key=="HammerOfWrath" then
             return opt.execute~=false and number(x.healthPct) and x.healthPct>0 and x.healthPct<=20
         end
+        -- Basic shares this list but cannot infer a damage role from a heal.
+        if key=="HolyShock" then return x.mode=="ret" and x.offensiveShock==true end
         if key=="Exorcism" then return x.exorcism==true end
         return true
     end
     local function nextAttack(s,x,mode,opt,judge,branch)
-        local N=ns.NextAction
-        local order,facts,spells,ready={},{},{},{}
         local memo=branch and s[branch] or {}
         if not memo then memo={} end
         local base=table.concat({x.page,x.target,x.generation or 0,mode,x.seal or "?",tostring(judge),
@@ -158,46 +159,33 @@ ns.RegisterModule("PALADIN", "Policy", function()
             if memo.base~=base or (memo.stamp and x.now-memo.stamp>.65) then memo={} end
             s[branch]=memo;memo.stamp=x.now
         end
-        for _,key in ipairs(priorities[mode] or priorities.ret) do
+        local view={now=x.now,serial=x.revision,lastReceipt=x.lastReceipt,horizon=x.horizon,forecast=x.forecast}
+        local q={view=view,memo=memo,base=base,order={},facts={},
+            independent=branch=="decision" and mode~="prot" and P.capabilities.parallel.ids}
+        for _,key in ipairs(branch=="parallel" and priorities.parallel or priorities[mode] or priorities.ret) do
             local id=s.known[key]
             local a=id and type(x.spells)=="table" and x.spells[id]
             if a and eligible(key,x,opt,judge) and not s:blocked(key) and a.eligible==true and a.inRange==true
                 and number(a.cost) and a.cost>=0 and number(a.cast) and a.cast>=0
                 and (a.cast==0 or x.moving==false) then
                 local paid=a.usable==true and x.limited and x.limited[id]==true
+                -- Only an explicitly qualified, current instant can replace
+                -- an earlier hold. Keep normal and native seal choices separate.
+                local instant=x.offGCD and x.offGCD[id]==true and P.global.during[id]==true
+                    and a.usable==true and a.cast==0
+                if instant then
+                    if branch then s[branch]={base=base,stamp=x.now,lastPick=id} end
+                    return id
+                end
                 local direct=(x.free==true and action(s,x,key)) or paid
                 local cue=x.forecast and x.forecast[id]
-                if cue and cue.bridge and memo.lastPick~=id then cue=nil end
-                if direct or cue then
-                    order[#order+1]=id
-                    spells[id]=a
-                    ready[id]=direct
-                    local soon=cue and (cue.kind=="next" or cue.availableSoon==true
-                        or cue.bridge and memo.lastPick==id)
-                    facts[id]={left=direct and 0 or (soon and (cue.seconds or 0) or (cue and cue.seconds)),
-                        estimated=not direct and not soon}
-                end
+                ns.Forecast.offer(q,id,direct,cue and (cue.availableSoon or cue.bridge))
+                if q.winner then break end
             end
         end
-        -- The first frame after a press may have only grey evidence.
-        -- Do not pin that provisional choice after the authoritative refresh.
-        ns.Forecast.reselect(memo,ns.Forecast.rank(order,facts,x.forecast))
-        local prior=memo.hold and memo.hold.key
-        local proof=prior and x.forecast and x.forecast[prior]
-        if memo.syncHold and (not proof or not proof.settling) then
-            memo.hold,memo.pin,memo.grey,memo.last=nil,nil,nil,nil
-        end
-        local view={spells=spells,now=x.now,actionSerial=x.revision,
-            gcd=x.horizon~=nil,gcdKnown=true,gcdRemaining=x.horizon}
-        N.Begin(view,memo,base,x.revision)
-        local T,mask,start,duration=N.Horizon(view)
-        local pick=N.Pick(view,memo,order,facts,{},{},false,T,mask,start,duration,nil,
-            function(id)return not facts[id] end)
-        local id=pick and pick.key
-        local chosen=id and x.forecast and x.forecast[id]
-        memo.lastPick=id
-        memo.syncHold=chosen and chosen.settling==true or false
-        if id and ready[id] then return id end
+        local id=ns.Forecast.select(q)
+        if not branch or branch=="decision" then x.selectionReason=view.selectionReason end
+        if id and id==q.winner then return id end
         if id and x.forecast and x.forecast[id] then return nil,id end
     end
     local function attack(s,x,mode,task,opt,out)
@@ -207,28 +195,40 @@ ns.RegisterModule("PALADIN", "Policy", function()
         local upkeep=x.upkeep==true and mode~="prot" and not task
         x.mode=mode
         x.areaTask=task=="area" and task or nil
-        out.main,out.preview=nextAttack(s,x,mode,opt,(damage or upkeep) and not hold,x.live and "decision")
-        -- A separate display branch. Only the game can make it visible, on
-        -- an actual matching damage seal. No decision reads its visibility.
-        if (x.conditional or x.maintenanceGate) and not hold and not task and mode~="prot" and not damage and not upkeep then
-            local act,wait=nextAttack(s,x,mode,opt,true,"conditional")
-            if (act or wait)==s.known.Judgement and (act or wait) then
-                out.conditional=act or wait
-                out.conditionalKind=act and "action" or x.forecast[wait].kind
+        x.pairReason=nil
+        local split=mode=="ret" or mode=="basic"
+        local allowed=(damage or upkeep) and not hold
+        out.main,out.preview=nextAttack(s,x,mode,opt,not split and allowed,x.live and "decision")
+        -- Keep the native aura gate as an output request only. No protected
+        -- state may decide whether to recommend the central action.
+        local native=(x.conditional or x.maintenanceGate) and not task and not damage and not upkeep
+        if split and not hold and (allowed or native) then
+            local act,wait=nextAttack(s,x,mode,opt,true,"parallel")
+            if act and out.main then
+                local a,b=x.spells[out.main],x.spells[act]
+                -- An opt-in for this independent slot only. No hidden
+                -- balance estimate and no reuse after either spell is sent.
+                local fixed=not a.variableCost and not b.variableCost
+                local balance=x.free and fixed and x.mana or nil
+                if number(x.maxMana) and number(balance) and balance>x.maxMana then balance=nil end
+                local limited=fixed and not x.free and x.mana==nil and x.limited
+                local compatible=a.cast==0 and b.cast==0
+                for _,key in ipairs(P.cooldowns.family[P.family[act]]) do
+                    if key==P.family[out.main] then compatible=false end
+                end
+                out.main,act,x.pairReason=ns.Forecast.parallel(out.main,act,compatible,
+                    balance,a.cost,b.cost,false,limited)
             end
-        else s.conditional=nil end
+            if act or wait then
+                local kind=act and "action" or x.forecast[wait].kind
+                if native then out.conditional,out.conditionalKind=act or wait,kind
+                else out.judge,out.judgeKind=act or wait,kind end
+            end
+        else s.parallel=nil end
         if not out.main and not out.preview and x.free and mode=="ret" and damage and x.ret then
             local finisher=number(x.healthPct) and x.healthPct>0 and x.healthPct<=20 and action(s,x,"HammerOfWrath",true)
             if not finisher then out.main=filler(s,x,task,hold) end
         end
-    end
-
-    local function handoff(s, x)
-        if x.tauntable ~= true or P.family[x.seal] ~= "SealOfFury" then return end
-        local judge = spell(s, x, "Judgement")
-        if not judge then return end
-        if judge.ready == false then return action(s, x, "SwiftJudgement") end
-        return action(s, x, "Judgement")
     end
 
     local function timely(s, x, key, deadline, vigil)
@@ -261,11 +261,6 @@ ns.RegisterModule("PALADIN", "Policy", function()
     end
 
     local function friendly(s, x, mode, task, opt, out)
-        local basic = x.dispel == "disease" or x.dispel == "poison"
-        if task == "clean" and opt.clean ~= false and (basic or x.dispel == "magic") then
-            out.condition = action(s, x, "Cleanse") or (basic and action(s, x, "Purify") or nil)
-            if out.condition then out.kind = "clean" end
-        end
         if mode == "holy" and task == "heal" and opt.main ~= false and x.injured == true then
             out.main = healing(s, x)
         end
@@ -287,12 +282,12 @@ ns.RegisterModule("PALADIN", "Policy", function()
         if x.alive == false or x.combat == false or x.targetAlive == false then
             s.task = nil
         end
-        if x.alive ~= true or (x.combat ~= true and not x.opener) then s.decision,s.conditional=nil,nil;return out end
+        if x.alive ~= true or (x.combat ~= true and not x.opener) then s.decision,s.parallel=nil,nil;return out end
         local mode = role(x)
         out.role = mode
         state(s, x, mode, opt, out)
         local enemy = x.relation == "enemy"
-        if x.targetAlive ~= true or (not enemy and x.relation ~= "friend") then s.decision,s.conditional=nil,nil;return out end
+        if x.targetAlive ~= true or (not enemy and x.relation ~= "friend") then s.decision,s.parallel=nil,nil;return out end
         local effect = x.effect
         if opt.effect ~= false and type(effect) == "table" and effect.mine == true and
             ((enemy and P.judgements[effect.id]) or
@@ -300,15 +295,12 @@ ns.RegisterModule("PALADIN", "Policy", function()
             out.effect = effect.id
         end
         local task=s.task and s.task.kind
-        local exclusive=(task=="take" and mode=="prot") or task=="clean" or task=="heal"
+        local exclusive=task=="heal"
         if enemy and mode~="holy" and opt.main~=false and not exclusive then
             attack(s,x,mode,task,opt,out)
         else
-            s.decision,s.conditional=nil,nil
-            if x.free and mode=="prot" and task=="take" and opt.take~=false and enemy then
-                out.condition=handoff(s,x)
-                if out.condition then out.kind="take" end
-            elseif x.free and not enemy then friendly(s,x,mode,task,opt,out) end
+            s.decision,s.parallel=nil,nil
+            if x.free and not enemy then friendly(s,x,mode,task,opt,out) end
         end
         return out
     end

@@ -44,3 +44,42 @@ function ns.SharedCooldown(spells,rows,split)
     end
     return c
 end
+
+-- Global timing and permission are separate from the personal cooldown graph.
+-- Only explicit declarations are compiled; unknown never grants an exception.
+function ns.GlobalCooldown(ranks,groups)
+    local c={byID={},byKey={},onSuccess={},during={}}
+    for _,rule in ipairs(groups) do
+        local seconds,anchor=rule.seconds,rule.anchor
+        assert(type(rule.evidence)=="string" and rule.evidence~="")
+        assert(anchor=="native" or anchor=="success" or anchor=="start" or anchor=="none")
+        assert(seconds==nil and anchor=="native" or seconds==0 and anchor=="none"
+            or type(seconds)=="number" and seconds>0 and seconds<=2 and anchor~="none")
+        assert(rule.during==nil or type(rule.during)=="boolean")
+        for _,key in ipairs(rule.keys) do
+            assert(ranks[key] and not c.byKey[key],key)
+            c.byKey[key]=rule
+            for _,id in ipairs(ranks[key]) do
+                assert(not c.byID[id],key)
+                c.byID[id]=rule
+                if anchor=="success" then c.onSuccess[id]=seconds end
+                if rule.during==true then c.during[id]=true end
+            end
+        end
+    end
+    return c
+end
+
+-- A nullable, display-only quote. The observed base qualifies this
+-- receipt; only its declared directed edges may use a modified duration.
+function ns.CastDurations(timers,key,spell,known,baseMS,at,ends,modified)
+    local family=timers.family[key]
+    for _,member in ipairs(family or {key}) do
+        local seconds
+        if baseMS and baseMS>0 and baseMS<=60000 then
+            if family then seconds=modified(key,member) else seconds=baseMS/1000 end
+        end
+        local id=member==key and spell or known[member]
+        ends[member]=seconds and {ends=at+seconds,id=id} or nil
+    end
+end

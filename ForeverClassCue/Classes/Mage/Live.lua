@@ -1,0 +1,304 @@
+-- SPDX-License-Identifier: GPL-2.0-only
+local _,ns=...
+ns.RegisterModule("MAGE","Live",function()
+    local M,call=ns.Mage,ns.ReadAPI.Call
+    local names={basic="基础",arcane="奥术",fire="火焰",frost="冰霜",frostfire="霜火"}
+    local A={capabilities=M.capabilities,slotNames=M.capabilities.names,preview={}}
+    ns.ClassAdapter=A
+    A.options={
+        {key="strategy",label="常用法术",default="auto",choices={{"auto","自动"},{"arcane","奥术"},{"fire","火焰"},{"frost","冰霜"},{"frostfire","霜火"}}},
+        {key="main",label="下一招",default=true},
+    }
+    local function option(k,label,value,choices,group)
+        A.options[#A.options+1]={key=k,label=label,default=value,choices=choices,section=group or "supply",extra=true}
+    end
+    option("areaMode","群体打法","single",{{"single","单体"},{"auto","自动"},{"far","远程群体"},{"near","近身群体"}},"area")
+    option("areaMin","最少交战目标",3,{{2,"2 个"},{3,"3 个"},{4,"4 个"},{6,"6 个及以上"}},"area")
+    option("areaControl","近身时考虑冰锥术和冲击波",false,nil,"area")
+    option("gem","战斗中提醒法力宝石",true)
+    option("gemPrep","副本脱战检查宝石",true)
+    option("reserveStone","保留可用治疗石的共享冷却",true)
+    option("bottle","团本首领战提醒特效法力药水",true)
+    option("gemFirst","同时满足时优先宝石",false)
+    option("runes","团本首领战提醒符文",false)
+    A.options[#A.options+1]={key="runeFloor",label="符文最低生命比例",default=80,min=70,max=100,fmt="%d%%",section="supply",extra=true}
+    option("evo","法力不高于 20% 时提醒唤醒",true)
+    local api,S=ns.ReadAPI,ns.Supply
+    local learned=api.Learned
+    local window=ns.CueCore.targetWindow({2,3,4,6},2,.5)
+    local function forget(st)
+        st.area,st.confirm,st.opened=nil,nil,nil
+    end
+    function A.resetContext(st,event)
+        if event=="PLAYER_REGEN_ENABLED" or event=="PLAYER_DEAD" then
+            st.single=nil;forget(st)
+        elseif event=="PLAYER_TARGET_CHANGED" or event=="ACTIVE_TALENT_GROUP_CHANGED" then
+            forget(st)
+        end
+    end
+    function A.localCommand(cmd,arg)
+        return cmd=="toggle" or cmd=="area" and arg=="cancel"
+    end
+    function A.command(st,cmd,arg,cfg)
+        if cmd=="toggle" then
+            if call(UnitAffectingCombat,"player")~=true then return "临时单体锁仅在战斗中生效。" end
+            st.single=not st.single
+            forget(st)
+            return st.single and "临时锁定单体。" or "已恢复原群体设置。"
+        end
+        if cmd=="cancel" or cmd=="area" and arg=="cancel" then
+            forget(st);return "已撤销临时位置确认。"
+        end
+        if cmd=="area" then
+            if cfg.areaMode=="single" or st.single then return "当前锁定单体。" end
+            if (arg~="near" and arg~="far") or (cfg.areaMode~="auto" and cfg.areaMode~=arg) then
+                return "确认位置后输入 /fcc area near 或 /fcc area far，需符合群体设置。"
+            end
+            local a=st.area
+            local now=api.Now()
+            if not now or not a or not a.valid or now<a.at or now-a.at>.5 then return "等待确认交战目标。" end
+            st.confirm={mode=arg,expires=now+8}
+            return "位置确认有效 8 秒。/fcc area cancel 可撤销。"
+        end
+    end
+    function ns.ToggleSingle() ns.Command("toggle") end
+    function A.describe(st,cfg)
+        return st.single and "单体锁" or ({single="单体",auto="自动群体",near="近身群体",far="远程群体"})[cfg.areaMode]
+    end
+    -- The close interaction probe is independent of the ranged spell.
+    -- It is still not a hit test, especially for a cone or ground effect.
+    local function coverage(unit)
+        local near=call(CheckInteractDistance,unit,3)
+        local risk=call(UnitIsCharmed,unit)==true or call(UnitIsCrowdControlled,unit)==true
+        return near,risk
+    end
+    local function observe(st,x,cfg)
+        local mode,t=cfg.areaMode,x.ticket
+        x.areaMode=st.single and "lock" or mode
+        if st.single or mode=="single" or not x.enemy or not x.combat or not x.control then
+            forget(st);return
+        end
+        local a=st.area
+        if not a or a.target~=t.target or a.shape~=t.shape or a.mode~=mode
+            or a.min~=cfg.areaMin or t.now<a.at or t.now-a.at>2 then
+            forget(st)
+            a={estimate=window.New(),close=window.New(),target=t.target,shape=t.shape,
+                min=cfg.areaMin,mode=mode,probes={},at=t.now}
+            for _,key in ipairs({"Frostbolt","Fireball","FrostfireBolt","Scorch","ArcaneBlast"}) do
+                local id=st.book[key]
+                if id then a.probes[#a.probes+1]=id end
+            end
+            st.area=a
+        end
+        local inRange=false
+        for _,id in ipairs(a.probes) do if x.rows[id].range==true then inRange=true;break end end
+        local near,risk=coverage("target")
+        if not inRange or risk or call(UnitAffectingCombat,"target")~=true then x.areaReason="unsafe";forget(st);return end
+        local r=api.TargetSample(a,window,a.estimate,t.now,a.probes,false,coverage)
+        x.count=r.count
+        if not r.valid or r.partial or r.unknown>0 or r.risk or r.count<a.min then
+            x.areaReason=r.risk and "unsafe" or r.valid and r.count<a.min and "few" or "unknown"
+            -- Keep only the scan throttle. Neither the stable count nor
+            -- an earlier position confirmation authorizes the next sample.
+            a.valid=false;a.at=r.at
+            if a.last~=r then
+                a.last=r;a.estimate=window.New();a.close=window.New()
+            end
+            st.confirm,st.opened=nil,nil
+            return
+        end
+        if r~=a.last then
+            a.last=r;a.at=r.at
+            a.closeCount=window.Observe(a.close,t.now,r.near or 0)
+        end
+        a.valid=r.effective>=a.min
+        if not a.valid then x.areaReason="confirm";return end
+        local temp=st.confirm
+        if temp and (t.now>=temp.expires or temp.mode=="near" and (near==false or r.anchorNear==false or r.outside)) then
+            st.confirm=nil;temp=nil
+        end
+        local chosen=temp and temp.mode or mode
+        local close=near==true and r.anchorNear==true and a.closeCount>=a.min and (r.near or 0)>=a.min
+        if chosen=="far" then x.placement="far"
+        elseif close or chosen=="near" and temp and near~=false and r.anchorNear~=false and not r.outside then
+            x.placement="near"
+        end
+        if not x.placement then x.areaReason="position" else x.areaReason=temp and "manual" or x.placement end
+    end
+    local function prepare()
+        local ok,inside,kind=pcall(IsInInstance)
+        if not ok or ns.Clean(inside)~=true or (ns.Clean(kind)~="party" and ns.Clean(kind)~="raid") then return end
+        for _,gem in ipairs(M.gems) do
+            local has=learned(gem[3])
+            if has==nil then return end
+            if has then
+                if gem[2] and api.BagCount(gem[1])==0 then return {kind="missing",id=gem[3],label="制备"} end
+                return
+            end
+        end
+    end
+    local function supplies(st,v,x,cfg,out)
+        if not x.control or x.casting then return end
+        if x.combat==false then
+            if cfg.gemPrep and not ns.LayoutLockedByCombat() and call(IsMounted)==false and api.Call(UnitOnTaxi,"player")==false then
+                out.right=prepare()
+            end
+            return
+        end
+        if x.combat~=true then return end
+        local p=v.synced and v.power
+        local maximum=p and p.limit or v.limited and api.SupplyNumber(call(UnitPowerMax,"player",0))
+        if not maximum or maximum<=0 then x.supply="unknown";return end
+        local current=p and p.value or nil
+        if cfg.evo and x.moving==false and (not st.bag.untilTime or v.now>=st.bag.untilTime) then
+            local id=x.book.Evocation
+            local r=x.rows[id]
+            local valid=v.free and v.gcdClear and v.spells[id] and v.spells[id].ready and v.spells[id].through==v.serial
+                or v.limited and v.limited[id]
+            local need=maximum-math.floor(maximum/5)
+            if valid and r and r.usable==true and r.oom==false and (not current or maximum-current>=need) then
+                out.bottom1={kind="present",id=id,label="唤醒",band=not current and need or nil,maximum=maximum}
+            end
+        end
+        local boss=(cfg.bottle or cfg.runes) and api.RaidBoss()
+        local pot=boss and cfg.bottle and maximum>=S.large and api.SupplyItem(S.potion,true)
+        local pick,why
+        if cfg.gem or boss and cfg.runes then
+            pick,why=S.group(M.group,{gem=cfg.gem,rune=boss and cfg.runes,reserve=cfg.reserveStone},api.SupplyItem)
+        end
+        if S.settling(st.bag,v.now,pot,pick and pick.id) then x.supply="settle";return end
+        local bottle=pot and {id=S.potion,minimum=S.large,purpose="potion"} or nil
+        local a,b=bottle,pick
+        if pick and pick.purpose=="gem" and cfg.gemFirst then a,b=pick,bottle end
+        local bands=S.bands(maximum,a,b)
+        x.supply=(pot and "p" or "")..(why or "off")
+        if bands then
+            out.right={kind="bands",bands=bands,current=current,maximum=maximum,floor=cfg.runeFloor}
+        end
+    end
+    function A.create()
+        local st={bag={},book={},history=ns.EffectHistory()}
+        local spec={class="MAGE",capabilities=A.capabilities,ranks=M.events,timers=M.timers,
+            global=M.global,ignore=M.ignore,recovery=M.recovery,continuity=M.flow,castFill=M.fill,
+            forecast=true,perSpell=true,fixedMana=true,allowedPower={[0]=true}}
+        spec.modifiers=function(revision)
+            if st.modRevision==revision then return st.modifiers end
+        end
+        function spec.accept(e)
+            local k=M.byID[e.id]
+            if k=="Flamestrike" then st.groundUntil=e.now+8;st.opened=true end
+            if k=="Replenish" or k=="Evocation" then
+                st.bag={untilTime=e.now+.8}
+            end
+            if k=="Flamestrike" or k=="Conjure" then st.history.consume("presence") end
+            if k=="IceLance" or k=="Frostbolt" or k=="FrostfireBolt" then
+                st.history.consume("fingers")
+            end
+            if k=="ArcaneMissiles" then st.history.consume("barrage") end
+            if k=="Pyroblast" and not (st.instant and e.now>=st.instant and e.now-st.instant<=.4
+                and st.config==e.config and st.revision==st.instantRev) then
+                st.history.consume("heat")
+            end
+            if M.flow.cast[k] or k=="Sheep" then st.history.consume("presence") end
+            st.instant=nil
+            return true
+        end
+        return st,spec
+    end
+    function A.scan(st,config,revision,read)
+        forget(st)
+        local book,_,unknown=ns.CueCore.confirmed(M.ranks,learned)
+        if st.config~=config then st.history=ns.EffectHistory() end
+        st.instant=nil
+        local ranks=ns.ReadAPI.TalentRanks({[11078]=2})
+        st.modifiers=ranks and {improvedFireBlast=ranks[11078]}
+        st.modRevision=revision
+        st.config,st.revision,st.book=config,revision,book
+        st.direction=M.direction(read.points(M.groups))
+        return not next(unknown)
+    end
+    function A.refreshTalents(st,read)
+        st.direction=M.direction(read.points(M.groups))
+    end
+    function A.layout(st,cfg)
+        local mask,example={},{}
+        local k=cfg.strategy=="auto" and st.direction or cfg.strategy
+        local id=st.book[({arcane="ArcaneWrath",fire="Fireball",frost="Frostbolt",frostfire="FrostfireBolt"})[k]]
+            or st.book.Frostbolt or st.book.Fireball or st.book.ArcaneBlast
+        example.main=cfg.main and id and {id=id,kind="action",label=M.labels[M.byID[id]]}
+            or {kind="placeholder",label="下步"}
+        for _,m in ipairs(M.monitors) do
+            mask[m.key]=true
+            example[m.key]=ns.Watch.indicator(m,{count=m.threshold or 2,left=6},st.book[m.spell] or m.aura)
+        end
+        mask.right,mask.bottom1=true,true
+        example.right={kind="present",id=10054,label="补给"}
+        example.bottom1={kind="present",id=12051,label="唤醒"}
+        return mask,example
+    end
+    local function scanEffects(st,x,read)
+        x.rejected={};x.native={}
+        for key,id in pairs(M.aura) do
+            local filter=key=="charge" and "HARMFUL|PLAYER" or "HELPFUL|PLAYER"
+            local raw=read.effect("player",id,filter)
+            local effect,why=st.history.observe(key,raw,key=="fingers",key=="presence")
+            if key=="barrage" and x.channel then
+                -- Suppress during a channel, without spending a second grant.
+                effect=nil
+            end
+            if effect then
+                local count=effect.count
+                x.effects[key]={count=count and count>0 and count or nil,left=effect.left}
+            elseif why=="spent" then x.rejected[key]=why
+            elseif why=="unknown" and not (raw and raw.left~=nil) and not (key=="barrage" and x.channel)
+                and (key=="fingers" or key=="barrage") then
+                x.native[key]=true
+            end
+            if key=="charge" then
+                local count=x.effects.charge and x.effects.charge.count
+                x.chargeState=why=="absent" and "none" or (count and (count>=4 and "cap" or "partial")) or "unknown"
+            end
+        end
+    end
+    function A.collect(st,t,cfg,read)
+        if t.config==st.config and st.revision<t.revision then A.scan(st,t.config,t.revision,read) end
+        local o=read.base(t,0)
+        local x={ticket=t,book=st.book,rows={},effects={},moving=read.moving(),channel=o.channeling,casting=o.casting or o.channeling}
+        x.role,x.modeSource=ns.CueCore.mode(cfg.strategy,nil,st.direction,true)
+        x.valid=st.config==t.config and st.revision==t.revision and o.alive
+        if not x.valid then forget(st);return o,x end
+        x.combat=call(UnitAffectingCombat,"player")
+        x.control=o.controlled==false
+        scanEffects(st,x,read)
+        x.enemy=call(UnitExists,"target")==true and call(UnitCanAttack,"player","target")==true
+            and call(UnitIsPlayer,"target")==false and call(UnitIsDeadOrGhost,"target")==false
+            and (call(UnitAffectingCombat,"player")==true or
+                (call(IsMounted)==false and call(UnitOnTaxi,"player")==false))
+        -- Keep learning the personal clock while target eligibility is lost.
+        for _,id in pairs(st.book) do x.rows[id]=read.spell(t,o,id) end
+        observe(st,x,cfg)
+        local pyro=x.rows[st.book.Pyroblast]
+        st.instant=x.effects.presence and pyro and pyro.cast==0 and not x.casting and t.now or nil
+        st.instantRev=st.revision
+        return o,x
+    end
+    function A.draw(st,v,x,cfg)
+        local out={role=names[x.role]}
+        if not x.valid or x.used or x.ticket.frame~=v.frame or x.ticket.target~=v.target then return out end
+        x.used=true
+        ns.Watch.indicators(out,x,M.monitors,st.book)
+        supplies(st,v,x,cfg,out)
+        if not cfg.main or not x.enemy then ns.Forecast.reset(st);return out end
+        x.flow=v.castIntent and "read" or v.castPreview and "budget"
+            or x.channel and "channel" or x.casting and "unverified" or v.limited and "single" or "idle"
+        local id,advice=M.choose(st,v,x)
+        if id then out.main={id=id,kind="action",label=M.labels[M.byID[id]]} end
+        ns.Forecast.present(out,advice)
+        if not advice and not x.channel then
+            local hint=M.area(st,v,x,cfg)
+            if hint then ns.Forecast.reset(st);out.main=hint
+            elseif x.placement and x.areaReason~="moving" then x.areaReason="veto" end
+        end
+        return out
+    end
+end)

@@ -22,11 +22,7 @@ local function ready(now)
     return true
 end
 
-local function known(id)
-    local yes=Call(IsPlayerSpell,id)
-    if type(yes)~="boolean" then yes=Call(C_SpellBook and C_SpellBook.IsSpellKnown,id) end
-    return yes==true
-end
+local function known(id) return api.Learned(id)==true end
 -- Incomplete talent or gear reads must not enlarge the available window.
 -- For predicted timers cap at the earliest plausible recovery after the cast.
 local function queued(id)
@@ -35,10 +31,7 @@ local function queued(id)
 end
 local function window(s,key)
     local p=s.spells[key]
-    if not p or p.syncing or p.queued or p.unavailable or p.disproved or p.estimated
-        or p.ownActive~=true or p.ownClear~=false or not p.remaining or p.remaining<=0 then return end
-    if p.queued==nil and queued(p.id) then return end
-    if not p.predicted then return p.remaining end
+    if not p or not p.predicted then return ns.Forecast.opening(p,s.now,queued) end
     local last=ns.clock.last
     local at,limit
     if key=="arcane" then
@@ -48,8 +41,7 @@ local function window(s,key)
         limit=at==last.strider and 7 or 5
     elseif key=="sniper" then at=last.sniper;limit=15
     else return end
-    if not at or at<0 or at>s.now then return end
-    return math.min(p.remaining,limit-(s.now-at))
+    return ns.Forecast.opening(p,s.now,queued,at,limit)
 end
 
 -- Read only while all normal shots are waiting. Never modify the learned

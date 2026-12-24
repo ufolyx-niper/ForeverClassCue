@@ -2,33 +2,13 @@
 select(2,...).RegisterModule("HUNTER","Mana",function(...)
 -- Raid consumables are independent of the shot, target and burst displays.
 local _,ns=...
-local POTION,DEMON,DARK=13444,12662,20520
+local POTION,DEMON,DARK=ns.Supply.potion,ns.Supply.demon,ns.Supply.dark
 local driver,anchor,bottle,rune,health
-local encounter,previousPotion,previousRune,settleUntil
+local encounter
+local gate=ns.Supply
+local state={}
 local status="尚未检测"
-local function Read(fn,...)
-    if type(fn)~="function" then return nil end
-    local ok,v=pcall(fn,...)
-    if ok then return (ns.Clean(v)) end
-end
-local function Number(v)
-    return type(v)=="number" and v>=0 and v<1e10 and v or nil
-end
-local function Boss()
-    local ok,inside,kind=pcall(IsInInstance)
-    if not ok or ns.Clean(inside)~=true or ns.Clean(kind)~="raid" then return false end
-    local query=C_InstanceEncounter and C_InstanceEncounter.IsEncounterInProgress or IsEncounterInProgress
-    if type(query)=="function" then return Read(query)==true end
-    return encounter==true
-end
-local function Item(id)
-    local count=Number(Read(C_Item.GetItemCount,id,false,false,false,false))
-    if count==0 then return false,false end
-    if not count then return false,true end
-    local ok,start,duration,enabled=pcall(C_Item.GetItemCooldown,id)
-    if not ok or ns.Clean(enabled)~=true or ns.Clean(start)~=0 or ns.Clean(duration)~=0 then return false,true end
-    return Read(C_Item.IsUsableItem,id)==true,false
-end
+local Read,Number=ns.ReadAPI.Call,ns.ReadAPI.SupplyNumber
 local function Layer(parent)
     local f=CreateFrame("Frame",nil,parent)
     f.band=false;f:SetAllPoints(parent);f:EnableMouse(false)
@@ -54,7 +34,7 @@ local function Paint(f,id)
     return true
 end
 local function Reset()
-    previousPotion=nil;previousRune=nil;settleUntil=nil
+    gate.reset(state)
 end
 local function Create()
     anchor=CreateFrame("Frame",nil,UIParent);anchor:EnableMouse(false);anchor:SetClampedToScreen(true);anchor:Hide()
@@ -111,45 +91,6 @@ local function Layout(db,preview)
     end
     anchor:SetFrameStrata(preview and "DIALOG" or "MEDIUM")
 end
--- Public thresholds only. The engine maps hidden resource percentages to
--- opacity. Never inspect the result or use it to drive a Lua decision.
-local function Band(f,lower,upper)
-    if not f.band then
-        f.band=C_CurveUtil.CreateColorCurve();f.band:SetType(Enum.LuaCurveType.Step)
-        f.off=CreateColor(1,1,1,0);f.on=CreateColor(1,1,1,1)
-    end
-    if f.lower~=lower or f.upper~=upper then
-        f.band:ClearPoints()
-        f.band:AddPoint(0,lower>0 and f.off or f.on)
-        if lower>0 then f.band:AddPoint(lower,f.on) end
-        if upper then f.band:AddPoint(upper,f.off) end
-        f.lower=lower;f.upper=upper
-    end
-    return f.band
-end
-local function Opacity(f,color)
-    local _,_,_,alpha=color:GetRGBA()
-    f:SetAlpha(alpha)
-end
-local function ManaBand(f,current,maximum,minimum,limit)
-    if current then
-        local missing=maximum-current
-        f:SetAlpha((missing>=minimum and (not limit or missing<limit)) and 1 or 0)
-    else
-        local low=limit and (maximum-limit+.5)/maximum or 0
-        local high=(maximum-minimum+.5)/maximum
-        Opacity(f,UnitPowerPercent("player",0,false,Band(f,low,high)))
-    end
-end
-local function HealthGate(db)
-    local maximum=Number(Read(UnitHealthMax,"player"))
-    if not maximum or maximum<2000 then return false end
-    local minimum=math.max(2000,math.ceil(maximum*db.runeHealth/100))
-    local hp=Number(Read(UnitHealth,"player",false))
-    if hp then health:SetAlpha(hp>=minimum and 1 or 0)
-    else Opacity(health,UnitHealthPercent("player",false,Band(health,(minimum-.5)/maximum))) end
-    return true
-end
 local function Update()
     local db=ns.db
     if not db or not ns.mainButton then return end
@@ -168,34 +109,25 @@ local function Update()
         anchor:Show();status="预览";return
     end
     if Read(UnitAffectingCombat,"player")~=true or Read(UnitIsDeadOrGhost,"player")~=false
-        or Read(UnitIsFeignDeath,"player")==true or not Boss() then
+        or Read(UnitIsFeignDeath,"player")==true or not ns.ReadAPI.RaidBoss(encounter) then
         Reset();anchor:Hide();status="未确认处于团本首领战";return
     end
     local maximum=Number(Read(UnitPowerMax,"player",0))
-    if not maximum or maximum<1500 or not C_Item then anchor:Hide();status="法力上限或物品接口不可用";return end
+    if not maximum or maximum<gate.minimum or not C_Item then anchor:Hide();status="法力上限或物品接口不可用";return end
     local current=Number(Read(UnitPower,"player",0))
     if current and current>maximum then anchor:Hide();status="等待法力同步";return end
-    local pot=db.manaPotion and maximum>=2250 and Item(POTION)
-    local selected
-    if db.manaRune then
-        local other=first==DARK and DEMON or DARK
-        local a,blockedA=Item(first)
-        local b,blockedB=Item(other)
-        if not blockedA and not blockedB then selected=a and first or b and other or nil end
-    end
+    local pot,selected=gate.options(maximum,db.manaPotion,db.manaRune,first,ns.ReadAPI.SupplyItem)
     local now=Number(Read(GetTime))
     if not now then anchor:Hide();status="时间不可读";return end
-    if (previousPotion and not pot) or (previousRune and selected~=previousRune) then settleUntil=now+.8 end
-    previousPotion=pot;previousRune=selected
-    if settleUntil and now<settleUntil then anchor:Hide();status="等待物品和法力同步";return end
+    if gate.settling(state,now,pot,selected) then anchor:Hide();status="等待物品和法力同步";return end
     pot=pot and Paint(bottle,POTION)
-    if pot then ManaBand(bottle,current,maximum,2250) end
+    if pot then ns.DrawManaBand(bottle,current,maximum,gate.large) end
     bottle:SetShown(pot==true)
     local canRune=false
     if selected and Paint(rune,selected) then
-        local ok,gate=pcall(HealthGate,db)
-        if ok and gate then
-            ManaBand(rune,current,maximum,1500,pot and 2250 or nil)
+        local ok,allowed=pcall(ns.DrawHealthGate,health,db.runeHealth)
+        if ok and allowed then
+            ns.DrawManaBand(rune,current,maximum,gate.minimum,pot and gate.large or nil)
             canRune=true
         end
     end

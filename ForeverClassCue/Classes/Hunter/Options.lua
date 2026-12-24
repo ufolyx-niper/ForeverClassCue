@@ -376,10 +376,10 @@ local function buildRotation(pg)
     addNote(cd,"上箭头或 IN 提示靠近，下箭头或 OUT 提示后退。上下双箭头或 RANGE 表示需要调整距离，方向未确认。")
     addToggle(cd,"cueLabels","显示技能名")
     addToggle(cd,"previewNumbers","显示等待秒数")
-    cd=pg.section("射击猎 · 二级狙击填充（实验）")
+    cd=pg.section("射击猎 · 二级狙击填充（默认关闭）")
     local function useFill() return ns.db.mmSniper and ns.db.fillMode~="off" end
     addDropdown(cd,"fillMode","二级狙击填充",false,function() return ns.db.mmSniper end)
-    addNote(cd,"智能模式在主技能等待时提示二级，可能延后奥射或瞄准。保守模式要求其他主要射击也留足读条时间。关闭后按原顺序提示。")
+    addNote(cd,"仅手动开启后才考虑二级。智能模式在主技能等待时提示二级，可能延后奥射或瞄准。保守模式要求其他主要射击也留足读条时间。关闭后按原顺序提示。")
     addSlider(cd,"fillArcane","奥术射击至少还需等待",.1,4,"%.1f 秒",false,useFill,10,.1)
     addSlider(cd,"fillAimed","瞄准或多重至少还需等待",.1,4,"%.1f 秒",false,useFill,10,.1)
     addSlider(cd,"fillExtra","三级狙击额外预留",0,2,"%.1f 秒",false,useFill,10,.1)
@@ -405,7 +405,8 @@ local function buildReminders(pg)
     addToggle(cd,"checkFood","食物增益")
     addDropdown(cd,"foodKind","食物类型",false,function() return ns.db.checkFood end)
     addToggle(cd,"checkMight","魂能之击")
-    addToggle(cd,"checkFlask","精炼智慧合剂")
+    addToggle(cd,"checkFlask","合剂（任一种）")
+    addNote(cd,"团本食物仍按所选属性检查。经验食物在「循环」单独开关，野外和副本共用准备栏。")
     addToggle(cd,"checkOil","主手法力之油")
     addToggle(cd,"checkScorp","蝎粉（厚甲蝎之击）")
     addToggle(cd,"checkAir","脱战检查风之优雅")
@@ -439,19 +440,28 @@ local function buildReminders(pg)
     addSlider(cd,"hawkFont","文字大小",8,24,"%d px",true,hawkOn)
     addNote(cd,"每只雄鹰一条，显示剩余秒数，最多两条。没有雄鹰时隐藏。")
 
-    cd=pg.section("自动射击计时条")
-    local swingOn=function() return ns.db.swingBar==true end
-    addToggle(cd,"swingBar","显示自动射击计时条")
-    addToggle(cd,"swingCombat","仅在战斗中显示自动射击条",false,swingOn)
-    addNote(cd,"关闭此项可在进入战斗前看到第一发的停步提示。提示音仍只在战斗中播放。")
+    cd=pg.section("攻击计时")
+    pg.attackHeading=pg.items[#pg.items-1]
+    local function rangedOn() return ns.db.swingBar==true end
+    local function swingOn() return rangedOn() or ns.MainHandEnabled(ns.db) end
+    local function editable() return not ns.preview and not ns.positioning and not Combat() end
+    addToggle(cd,"swingBar","显示远程平射计时条",true,editable)
+    local melee=S.Toggle(cd.frame,"显示主手平砍计时条",function() return ns.MainHandEnabled(ns.db) end,
+        function(v) if editable() then ns.Visibility.set("mainHandLook",v and "on" or "off") end end,CW,36)
+    cd.add(melee,36)
+    controls.mainHandLook=melee
+    refreshers[#refreshers+1]=melee.Update
+    rule(melee,true,editable,"mainHandLook")
+    addToggle(cd,"swingCombat","仅在战斗中显示攻击计时",false,swingOn)
+    addNote(cd,"两条都开时，平射在上，主手平砍在下。主手条在确认挥击后显示，计时结束自动隐藏。")
     addToggle(cd,"swingText","显示文字",false,swingOn)
-    addToggle(cd,"swingStill","停步提示",false,swingOn)
-    addToggle(cd,"swingSound","移动延误平射时播放一次提示音",false,function() return swingOn() and ns.db.swingStill end)
+    addToggle(cd,"swingStill","平射停步提示",false,rangedOn)
+    addToggle(cd,"swingSound","移动延误平射时播放一次提示音",false,function() return rangedOn() and ns.db.swingStill end)
     addSlider(cd,"swingWidth","长度",80,400,"%d px",true,swingOn)
     addSlider(cd,"swingHeight","粗细",3,40,"%d px",true,swingOn)
     addSlider(cd,"swingFont","文字大小",8,24,"%d px",true,swingOn)
-    addNote(cd,"灰蓝色可以移动，黄色需要站定，红色表示移动中无法射出，灰色表示射击未按时射出。白线为停步位置。开始自动射击后显示。")
-    addNote(cd,"统一布局中雄鹰条跟随主技能，自动射击条可单独定位。粗细小于文字时，文字显示在条的下方。")
+    addNote(cd,"平射条的白线标出停步位置。灰蓝色可移动，黄色需站定，红色表示移动延误，灰色表示尚未射出。提示音只在战斗中播放。")
+    addNote(cd,"统一布局中雄鹰条跟随主技能，两条攻击计时一起拖动。粗细小于文字时，文字显示在条的下方。")
 
     cd=pg.section("团本补蓝")
     local runeOn=function() return ns.db.manaRune==true end
@@ -642,6 +652,16 @@ local function build()
         local card=pg.section()
         addToggle(card,"cooldowns","启用爆发技能和主动饰品")
 
+        local jump=card.row(40)
+        local go=S.Button(jump,"攻击计时",126,function()
+            showPage(3)
+            local page=pages[3]
+            page.scroll:SetVerticalScroll(math.max(0,-page.attackHeading.y-6))
+            page.scroll.UpdateBar()
+        end)
+        go:SetPoint("LEFT",jump,"LEFT",12,0)
+        controls.attackTimers=go
+        S.Text(jump,"设置远程平射和主手平砍",400):SetPoint("LEFT",jump,"LEFT",151,0)
         ns.BuildWatch(pg,addNote,refreshers)
     end,buildReminders,buildLook,function(pg) ns.BuildProfiles(pg,addNote,refreshers) end,
     function(pg) buildAbout(pg);ns.BuildTrace(pg,addNote,refreshers) end}

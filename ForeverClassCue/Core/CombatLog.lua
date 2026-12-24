@@ -3,7 +3,7 @@
 -- numbers enter the ring. The recommendation engine never reads it.
 local _,n=...
 -- Stamped by sync_docs. Metadata may still describe the preceding UI.
-n.version = "1.3.0"
+n.version = "1.4.0"
 local build=" build="..n.version
 local R={}
 n.Record=R
@@ -59,6 +59,10 @@ local function put(kind,text)
     end
     local line=("%.3f %s %s"):format(now,kind,text)
     -- Drop oversize records as a unit, never truncate a multibyte word.
+    if #line>640 and kind=="view" then
+        local start=text:find(" out=",1,true)
+        if start then line=("%.3f view %s%s"):format(now,text:sub(1,start-1),build) end
+    end
     if #line>640 then return end
     local key,merged=bucket(kind,text,now)
     if merged then return end
@@ -207,10 +211,102 @@ local function traceForecast(v,o,state)
         if line~="" then put("predict",line) end
     end
 end
+-- Optional fields describe existing evidence, not a second decision engine.
+-- Keep the original view intact when space is tight. put() also checks the
+-- exact formatted record, so a very long timestamp cannot evict a legacy row.
+local function view(base,result,detail,extra)
+    local room=640-#base-#build-32
+    if #result+1<=room then
+        if detail and #result+#detail+2<=room then
+            base=base.." "..result.." "..detail
+            if extra and #result+#detail+#extra+3<=room then base=base.." "..extra end
+        else
+            base=base.." "..result
+        end
+    end
+    change("view",base)
+end
+local function integer(number)
+    number=n.Clean(number)
+    if type(number)=="number" and number>=0 and number<=99999999 and number%1==0 then return tostring(number) end
+    return "?"
+end
+local outcomes={action="action",next="next",wait="wait",ready="status",cooldown="status",
+    native="status",present="status",missing="status",opportunity="status"}
+local gates={disabled="disabled",unconfirmed="scan",condition="condition",requested="request",
+    range="range",["no-target"]="target",caption="caption",empty="empty",fault="fault"}
+local function liveResult(v,o,read)
+    local main=o.main
+    local kind=main and (outcomes[main.kind] or "?") or (o.conditional and "conditional" or "none")
+    local gate
+    if not n.db.cueEnabled then gate="disabled"
+    elseif n.db.main==false and not main then gate="mainoff"
+    elseif n.liveMainGate=="condition" then gate="condition"
+    elseif n.liveMainGate=="range" then gate="range"
+    elseif n.liveMainGate=="request" and main then gate="request"
+    elseif n.choiceRequest=="requested" or n.choiceRequest=="partial" then gate="native"
+    elseif n.choiceRequest=="failed" then gate="failed"
+    elseif not main then gate="empty" end
+    local origin=""
+    if n.active=="PALADIN" then
+        origin=" input="..(read.inputRelation=="enemy" and "E" or read.inputRelation=="friend" and "F" or "?")
+    end
+    local reason=v.reason=="barrier" and "reset" or read.transition=="shape" and "shape"
+        or read.transition=="unknown" and "loss" or nil
+    local why=reason and (" block="..reason) or ""
+    if v.offGCD then
+        for key in pairs(v.offGCD) do why=why.." instant="..id(key);break end
+    elseif read.offReason then
+        why=why.." instant="..read.offReason
+    end
+    return "out="..kind.."/"..(gate or "?"),
+        "ev="..flag(v.gcdClear)..flag(v.targetFresh)..flag(v.free)..flag(v.castPreview~=nil or v.castIntent~=nil)..origin..why
+end
+
+-- Only fixed tokens go into the file. Never persist API error or player text.
+local scanCodes={ok="ok",plate="plate",idle="idle",scan="scan",notarget="target",
+    unengaged="idleEnemy",combat="combat",range="range",threat="threat"}
+local fillCodes={
+    ["已关闭"]="off",["需要射击专精和三级狙击"]="spec",
+    ["战斗或目标条件未满足"]="scene",["移动、施法或等待同步"]="busy",
+    ["主技能没有确认的空档"]="shots",["多重射击没有确认的空档"]="multi",
+    ["空档过短"]="short",["狙击等级待确认"]="rank",
+    ["二级技能编号待确认"]="alias",["二级未确认就绪或不在射程"]="ready",
+    ["当前法力受限"]="hidden",["低于法力门槛"]="mana",
+    ["乱射没有确认的空档"]="volley",["读取二级状态失败"]="error",
+}
+local function hunterDetail(s,o)
+    local mode=n.singleLock and s.targetsManual==1 and "lock" or
+        (s.targetsManual==0 and "auto" or s.targetsManual and "manual" or "?")
+    local scan=n.targetStatus
+    local count,source,partial="?","?","?"
+    if mode=="auto" and scan and scan.effective==s.targets then
+        source=scanCodes[scan.code] or "?"
+        if scan.valid then count=integer(scan.count) end
+        if scan.partial or (scan.unknown or 0)>0 then partial="+"
+        elseif scan.valid then partial="-" end
+    end
+    local why
+    if o.key=="sniperTwo" then why="chosen"
+    elseif s.fillReason then why=fillCodes[s.fillReason]
+    elseif s.filler then why="defer"
+    elseif s.mmSniper==false or n.db.fillMode=="off" then why="off"
+    elseif s.spec~="mm" then why="spec"
+    elseif not (s.spells and s.spells.sniper and s.spells.sniper.id==1310786) then why="rank" end
+    return "aoe="..mode.."/"..count.."/"..integer(s.targets).."/"..source.."/"..partial..
+        " t"..integer(s.generation).." p"..integer(s.actionSerial)..
+        " evh="..flag(s.target)..flag(s.playerAlive)..flag(s.moving)..flag(s.casting).." fill="..(why or "?")..(s.selectionReason and " select="..s.selectionReason or "")
+end
+local function spellEvidence(v,k,z)
+    return id(k)..":"..flag(z.eligible)..flag(z.rawRange)..flag(z.rawUsable)..flag(z.oom)..
+        flag(z.cost~=nil)..flag(z.cast~=nil)..flag(z.rawReady)..flag(v.limited and v.limited[k])..
+        (v.forecast and v.forecast[k] and v.forecast[k].kind or ".")..(z.via or "")
+end
 local function battle(v,c,o,read,state)
-    if n.preview then return end
+    if n.preview or not v or not c or not o or not read or not n.db then return end
+    if n.active=="PALADIN" and (not c.x or not state or not state.actor) then return end
     local combat=A.Call(UnitAffectingCombat,"player")==true
-    if not combat and not o.main and not o.conditional then
+    if not combat and not o.main and not o.conditional and not o.judge then
         if last then put("idle");last=nil end
         return
     end
@@ -218,17 +314,32 @@ local function battle(v,c,o,read,state)
         "t"..v.target,"p"..v.serial,v.reason or "ready", read.reason or "-",read.fence or "-",
         "29515="..(read.classic or "?"),"61304="..(read.retail or "?"),"source="..id(read.gcdSource),
         "gcd="..(read.gcd or "?"),"free"..flag(v.free),"target"..flag(v.targetFresh),"S"..icon(o.top1),
-        "M"..icon(o.main),"C"..icon(o.conditional),"L"..icon(o.left),"R"..icon(o.right),
+        "M"..icon(o.main),"C"..icon(o.conditional),"L"..icon(o.left),"R"..icon(o.right or o.judge),
         "hud"..flag(n.db.cueEnabled),"bind"..flag(n.nativeChoiceBound),n.choiceRequest or "-"}
-    if read.castReason then
+    local change=v.selectionReason or c.x and c.x.selectionReason
+    if change then parts[#parts+1]="select="..change end
+    if read.castReason or v.castIntent then
         local why=read.castReason
-        if v.castPreview then why=o.main and "preview" or "policy" end
+        if v.castPreview then why=o.main and "preview" or "policy"
+        elseif v.castIntent then why=o.main and "intent" or "policy" end
         parts[#parts+1]="cast="..why
     end
+    local extra
     if n.active=="PALADIN" then
         traceForecast(v,o,state)
         parts[#parts+1]="sealClip"..flag(n.sealClip)
         local x=c.x
+        if v.wake then parts[#parts+1]="wake="..v.wake end
+        if v.rechecked then parts[#parts+1]="recheck="..id(v.rechecked) end
+        local strike=state.actor.known.HolyStrike
+        local cue=strike and v.forecast and v.forecast[strike]
+        if cue and (cue.approach or cue.pending or cue.carry) then
+            parts[#parts+1]="press="..(cue.pending and "sent" or cue.carry and "gap" or "near")
+        end
+        if state.actor.known.Exorcism then parts[#parts+1]="creature="..id(x.creature) end
+        if x.pairReason then parts[#parts+1]="pair="..x.pairReason end
+        local shock=state.actor.known.HolyShock
+        if shock and x.spells[shock] then extra=spellEvidence(v,shock,x.spells[shock]) end
         parts[#parts+1]=x.sealReason or "seal?"
         parts[#parts+1]=x.seal==0 and "empty" or id(x.alias or x.seal)
         parts[#parts+1]=x.relation or "none"
@@ -237,9 +348,7 @@ local function battle(v,c,o,read,state)
             local k=state.actor.known[key]
             local z=k and x.spells[k]
             if z then
-                parts[#parts+1]=id(k)..":"..flag(z.eligible)..flag(z.rawRange)..flag(z.rawUsable)..flag(z.oom)..
-                    flag(z.cost~=nil)..flag(z.cast~=nil)..flag(z.rawReady)..flag(v.limited and v.limited[k])..
-                    (v.forecast and v.forecast[k] and v.forecast[k].kind or ".")..(z.via or "")
+                parts[#parts+1]=spellEvidence(v,k,z)
                 if key=="Judgement" and z.rawRange==nil then parts[#parts+1]="bar"..actionRange(k) end
             end
         end
@@ -248,7 +357,7 @@ local function battle(v,c,o,read,state)
         for k in pairs(v.spells) do ids[#ids+1]=k end
         if v.limited then for k in pairs(v.limited) do if not v.spells[k] then ids[#ids+1]=k end end end
         table.sort(ids)
-        for i=1,math.min(14,#ids) do
+        for i=1,math.min(n.active=="MAGE" and 16 or 14,#ids) do
             local k=ids[i]
             parts[#parts+1]=id(k)..":"..flag(v.spells[k] and v.spells[k].ready)..flag(v.limited and v.limited[k])
         end
@@ -260,7 +369,27 @@ local function battle(v,c,o,read,state)
         parts[#parts+1]="mode="..mode.."/"..via
     elseif c.modeSource and o.role then
         parts[#parts+1]="mode="..(c.role or "?").."/"..c.modeSource
-        if n.active=="DRUID" then
+        if n.active=="MAGE" then
+            if c.areaMode and c.areaMode~="single" then
+                local hint=o.main and o.main.position
+                parts[#parts+1]="pack="..c.areaMode.."/"..(c.count or 0).."/"..(c.areaReason or "-").."/"..(hint or "-")
+            end
+            if c.supply then parts[#parts+1]="bag="..c.supply end
+            if o.bottom1 then parts[#parts+1]="evo=request" end
+            parts[#parts+1]="flow="..(c.flow or "-")
+            parts[#parts+1]="charge="..(c.chargeState or "-")
+            parts[#parts+1]="proc="..(c.proc or "-")
+            parts[#parts+1]="cue="..(o.main and o.main.castPlan and "plan" or "base")
+            if v.selectionReason=="steady" then parts[#parts+1]="stable=hold" end
+            if o.top1 and o.top1.nativeProc or o.top3 and o.top3.nativeProc then
+                parts[#parts+1]="nativeproc="..flag(o.top1 and o.top1.nativeProc)..flag(o.top3 and o.top3.nativeProc)
+            end
+            local r=c.rejected
+            if r and next(r) then
+                parts[#parts+1]="skip="..table.concat({r.fingers or "-",r.heat or "-",r.barrage or "-"},"/")
+            end
+            parts[#parts+1]="mana="..(v.limited and "single" or v.synced and "read" or "pending")
+        elseif n.active=="DRUID" then
             parts[#parts+1]="form="..(c.r.form or "?")
             parts[#parts+1]="limit="..(c.modeReason or "-")
         elseif n.active=="SHAMAN" then
@@ -269,11 +398,12 @@ local function battle(v,c,o,read,state)
             if c.modeReason then parts[#parts+1]="limit="..c.modeReason end
         end
     end
-    change("view",table.concat(parts," "))
+    local result,detail=liveResult(v,o,read)
+    view(table.concat(parts," "),result,detail,extra)
 end
 function R.live(...)safe(battle,...)end
 local function hunter(s,o,why)
-    if n.preview or not s then return end
+    if n.preview or not s or not o or not n.db then return end
     if not s.inCombat and not s.target then
         if last then put("idle");last=nil end
         return
@@ -287,6 +417,7 @@ local function hunter(s,o,why)
     local via=n.db.spec~="auto" and "manual" or s.spec=="generic" and "basic"
         or n.pointSpec and "talent" or "ability"
     a[#a+1]="mode="..(s.spec or "?").."/"..via
-    change("view",table.concat(a," "))
+    local kind=not o.key and "none" or o.grey and "wait" or o.mask and "next" or "action"
+    view(table.concat(a," "),"out="..kind.."/"..(gates[why] or "?"),hunterDetail(s,o))
 end
 function R.hunter(...)safe(hunter,...)end

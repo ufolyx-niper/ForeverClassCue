@@ -131,7 +131,9 @@ end
 local function bind(parent,key,ids,own,mismatch,high,alert)
     local box=CreateFrame("AuraContainer",nil,parent,"CustomAuraContainerTemplate")
     box:SetPoint("TOPLEFT",parent,"TOPLEFT")
-    box:AddAuraGroup("fcc-watch-"..key..(mismatch and "-other" or ""),own and "HELPFUL|PLAYER" or "HARMFUL|PLAYER",{
+    local source=W.spec(key).source
+    local filter=own and "HELPFUL|PLAYER" or source and source.filter or "HARMFUL|PLAYER"
+    box:AddAuraGroup("fcc-watch-"..key..(mismatch and "-other" or ""),filter,{
         candidateFilters={includeSpellIDs=ids},maxFrameCount=1,
         layout={elementWidth=28,elementHeight=28},
         initializeFrame=function(button)
@@ -188,9 +190,11 @@ local function place(p)
     if not p then W.current=nil;return end
     for k,c in pairs(p.items) do
         if k=="aspect" or W.item(k) then anchor(rows[k] or make(k),p,c) end
+        local spec=W.spec(k)
+        local source=spec and spec.source
         local ids
         if k=="aspect" then ids=hawk
-        elseif k=="left" and n.active=="PALADIN" then ids=n.Paladin.judgements
+        elseif source and source.unit=="target" then ids=source.ids
         elseif (k=="left" or k=="rake") and n.active=="DRUID" then ids=set(n.Druid.ranks[k=="left" and "Rip" or "Rake"]) end
         if ids and not n.preview then
             local holder=native(k,ids,k=="aspect")
@@ -274,7 +278,7 @@ local function paint(view,visible,preview,context)
     for k,holder in pairs(bound) do
         if holder and k~="aspect" then
             local show=not preview and visible and alive and view and not view[k] and n.Visibility.open(n.db,k,context) and n.cue.items[k]
-                and W.enabled(k,n.db,W.current) and (n.active=="PALADIN" or view.top1 and view.top1.id==768)
+                and W.enabled(k,n.db,W.current) and (W.spec(k).source and W.spec(k).source.ids~=nil or view.top1 and view.top1.id==768)
                 and call(UnitCanAttack,"player","target")==true and call(UnitIsDeadOrGhost,"target")==false
             holder:SetShown(show==true)
             W.native[k]=show==true

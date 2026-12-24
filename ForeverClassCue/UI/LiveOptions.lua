@@ -14,31 +14,64 @@ local function page(win)
     pg.frame=f;pg.scroll=f
     f:SetPoint("TOPLEFT",win,"TOPLEFT",140,-38)
     f:Hide()
+    local cards={}
     function pg.section(title)
-        if title then
-            local heading=S.Heading(f.content,title,W)
-            heading:SetPoint("TOPLEFT",f.content,"TOPLEFT",14,-pg.height-6)
-            pg.height=pg.height+29
-        end
-        local card={frame=S.Panel(f.content,nil,"card"),height=4}
+        local card={frame=S.Panel(f.content,nil,"card"),rows={}}
+        cards[#cards+1]=card
+        if title then card.heading=S.Heading(f.content,title,W) end
         card.frame:SetSize(W,4)
-        card.frame:SetPoint("TOPLEFT",f.content,"TOPLEFT",14,-pg.height)
-        pg.height=pg.height+14
-        function card.row(h)
+        function card.row(h,vis)
             local row=CreateFrame("Frame",nil,card.frame)
             row:SetSize(W,h)
-            row:SetPoint("TOPLEFT",card.frame,"TOPLEFT",0,-card.height+2)
-            card.height=card.height+h;pg.height=pg.height+h
-            card.frame:SetHeight(card.height)
+            card.rows[#card.rows+1]={obj=row,h=h,vis=vis}
             return row
         end
         return card
     end
+    -- The shared reminder list changes height when a player opens a row.
+    -- Only move controls when the set of visible rows or their height changes.
+    function pg.layout()
+        local changed=not pg.laidOut
+        for _,card in ipairs(cards) do
+            for _,it in ipairs(card.rows) do
+                local show=it.vis==nil or it.vis()
+                if it.show~=show then it.show=show;changed=true end
+            end
+        end
+        if not changed then return end
+        pg.laidOut=true
+        local y=10
+        for _,card in ipairs(cards) do
+            if card.heading then
+                card.heading:ClearAllPoints()
+                card.heading:SetPoint("TOPLEFT",f.content,"TOPLEFT",14,-y-6)
+                y=y+29
+            end
+            card.frame:ClearAllPoints()
+            card.frame:SetPoint("TOPLEFT",f.content,"TOPLEFT",14,-y)
+            local h=4
+            for _,it in ipairs(card.rows) do
+                it.obj:SetShown(it.show)
+                if it.show then
+                    it.obj:ClearAllPoints()
+                    it.obj:SetPoint("TOPLEFT",card.frame,"TOPLEFT",0,2-h)
+                    h=h+it.h
+                end
+            end
+            card.frame:SetHeight(h)
+            y=y+h+10
+        end
+        pg.height=y
+        f.content:SetHeight(y+12)
+        if f:GetVerticalScroll()>f:GetVerticalScrollRange() then f:SetVerticalScroll(f:GetVerticalScrollRange()) end
+        f.UpdateBar()
+    end
     return pg
 end
 local tips={
+    MAGE="自动按天赋选常用法术。天赋不明确时用已学基础法术。彩色「下个」预告读条结束后的基础法术，金色方标表示当前可按。触发高亮独立显示，左侧看奥冲层数。",
     SHAMAN="可断表示机会。需要专门负责打断时，开启保留震击。萨满的药水和符文提示暂未启用。",
-    PALADIN="默认上方看圣印，左侧看目标审判，中央看下一步。防护默认保留审判。接手 /fcc take confirm，驱散 /fcc clean，治疗 /fcc heal。确认多目标安全、未铺奉献并能停留8秒后输入 /fcc area confirm，5秒内有效。/fcc cancel 取消。",
+    PALADIN="默认上方看圣印，左侧看目标审判，中央看下一步。防护默认保留审判。基础和惩戒的普通审判默认在右，可换栏。双金标表示任选一招先按，再看另一招。治疗 /fcc heal。群攻安全、未铺奉献且能站满8秒时，/fcc area confirm 确认一次，5秒有效。惩戒单体也可确认。/fcc cancel 取消。",
     DRUID="选「自动」跟随猫、熊和巨熊形态。手选后固定策略。治疗任务用 /fcc druid heal 或 /fcc druid hot，熊防护用 /fcc druid guard。"
 }
 function n.BuildLiveSettings(a)
@@ -52,11 +85,21 @@ function n.BuildLiveSettings(a)
         pages[i].frame:SetVerticalScroll(0);pages[i].frame.UpdateBar()
         n.RefreshOptions()
     end
-    local function option(card,o)
-        local row=card.row(40)
+    local function option(card,o,visible)
+        local row=card.row(40,visible)
         local key=o.key
-        local function get() return n.db[key] end
-        local function set(v) n.SetOption(key,v) end
+        local function get()
+            if o.timing then
+                local v=n.Visibility.mode(n.db,key)
+                if o.choices then return v end
+                return v=="on"
+            end
+            return n.db[key]
+        end
+        local function set(v)
+            if o.timing then n.Visibility.set(key,o.choices and v or v and "on" or "off")
+            else n.SetOption(key,v) end
+        end
         local ctrl
         if o.choices or o.min then
             S.Text(row,o.label,302):SetPoint("LEFT",row,"LEFT",12,0)
@@ -80,6 +123,44 @@ function n.BuildLiveSettings(a)
         controls[key]=ctrl
         refresh[#refresh+1]=ctrl.Update
     end
+    local function preparation(pg)
+        local c=pg.section("开怪准备")
+        option(c,{key="prepBar",label="显示脱战准备栏",timing=true})
+        if n.prepOnly then option(c,{key="xpFood",label="未满 60 级提醒 5% 经验食物",timing=true}) end
+        local roles={{"auto","自动"}}
+        for _,role in ipairs(n.Consumables.source.classes[n.active].roles) do
+            roles[#roles+1]={role:lower(),n.Consumables.roleNames[role]}
+        end
+        if #roles>2 then option(c,{key="prepRole",label="团本职责",timing=true,choices=roles}) end
+        local choices={}
+        for _,key in ipairs(n.Visibility.choices("raidFood")) do
+            choices[#choices+1]={key,n.Consumables.stat[key] or "关闭"}
+        end
+        option(c,{key="raidFood",label="满级团本食物",timing=true,choices=choices})
+        option(c,{key="raidFlask",label="满级团本合剂（任一种）",timing=true})
+        option(c,{key="raidExtras",label="另查本职责的长期药剂和魂能",timing=true})
+        option(c,{key="prepSize",label="准备图标大小",min=20,max=52})
+        addNote(c,"职责不明时接受任一已知属性食物，不催补职责药剂。野德和增强可手选职责。增益无法确认时不报缺。")
+        local line=c.row(42)
+        controls.prepMove=S.Button(line,"预览并移动",155,function()n.EditLive()end)
+        controls.prepMove:SetPoint("LEFT",12,0)
+        controls.prepReset=S.Button(line,"恢复准备栏布局",185,function()
+            if n.LayoutLockedByCombat() or n.preview then return end
+            n.Preparation.reset();n.Profiles.Save();n.ApplyUI();n.RefreshOptions()
+        end)
+        controls.prepReset:SetPoint("LEFT",184,0)
+        if n.prepOnly then
+            controls.prepDefaults=S.Button(line,"恢复提醒默认",155,function()
+                if n.LayoutLockedByCombat() or n.preview then return end
+                for _,k in ipairs({"xpFood","prepBar","prepRole","raidFood","raidFlask","raidExtras"}) do
+                    n.Visibility.assign(n.db,k,(k=="raidExtras" and "off" or (k=="prepRole" or k=="raidFood") and "auto" or "on"))
+                end
+                n.Profiles.Save();n.ApplyUI();n.RefreshOptions()
+            end)
+            controls.prepDefaults:SetPoint("LEFT",391,0)
+            addNote(c,"本职业已启用准备提醒，暂未接入战斗循环。位置和大小跟随当前共享方案。")
+        end
+    end
     local function build()
         win=S.Panel(UIParent,"ForeverClassCueOptionsWindow","window")
         n.optionsWindow=win;n.optionControls=controls
@@ -92,32 +173,80 @@ function n.BuildLiveSettings(a)
         local title=S.Text(win,"Forever Class Cue   /   "..n.layoutSchema.className.."    "..n.version,nil,"GameFontNormal")
         title:SetPoint("TOPLEFT",16,-12)
         S.CloseButton(win,function()win:Hide()end):SetPoint("TOPRIGHT",-4,-2)
-        for i,text in ipairs(n.cuePages) do
+        for i,text in ipairs(n.prepOnly and {"开怪准备"} or n.cuePages) do
             pages[i]=page(win)
             tabs[i]=S.NavButton(win,text,124,32,function()show(i)end)
             tabs[i]:SetPoint("TOPLEFT",8,-48-(i-1)*36)
         end
         n.optionsView={pages=pages,nav=tabs,showPage=show,page=function()return selected end}
         selected=1
+        if n.prepOnly then preparation(pages[1]);pages[1].layout();return end
         local c=pages[1].section("显示条件")
         option(c,{key="cueEnabled",label="启用本职业提示"})
         n.DefaultTiming(c,controls,refresh)
         addNote(c,"主技能使用默认条件。单独调整图标请到「监控与布局」。治疗和已确认的友方任务可在没有敌人时提示。")
         local basics={strategy=true,main=true,single=true,hold=true,status=true}
         selected=3
+        preparation(pages[3])
         local detail=pages[3].section(n.layoutSchema.className)
         local mapped={}
         for _,def in ipairs(n.Watch.list()) do
             if def[4] then mapped[def[4]]=def[1] end
         end
+        local area,supply
+        if n.active=="MAGE" then
+            area=pages[1].section("群体循环")
+            supply=pages[3].section("补给")
+        end
         for _,o in ipairs(a.options) do
             if n.active=="SHAMAN" and o.key=="items" then
                 addNote(detail,"本版暂不提示萨满药水与符文。")
             elseif not mapped[o.key] or o.choices then
-                option(basics[o.key] and c or detail,o)
+                option(o.section=="area" and area or o.section=="supply" and supply or basics[o.key] and c or detail,o)
             end
         end
         addNote(c,tips[n.active])
+        if n.active=="MAGE" then
+            addNote(area,"蓝色近身、正面、选点均须自行确认范围与控怪。自动优先检测近身，位置不明用 /fcc area near 或 far 确认 8 秒，/fcc area cancel 撤销。/fcc toggle 或单体锁按键切换，离战复原。")
+            addNote(supply,"右格默认先大蓝，同组先宝石再符文。符文另需至少 2000 生命。下排唤醒由你决定时机。旧布局位置已占用时，请在监控与布局调整。")
+            addNote(detail,"在「循环」选择自动、奥术、火焰、冰霜或霜火。霜火需要手选，选回自动后按天赋判断。")
+            addNote(detail,"在「监控与布局」移动触发格或关闭高亮。寒冰指看冰枪，升温三层看炎爆，连射看飞弹。高亮只提示触发，不会抢换正在连按的技能。")
+            local links=detail.row(40)
+            controls.mageStrategy=S.Button(links,"选择常用法术",168,function()show(1)end)
+            controls.mageStrategy:SetPoint("LEFT",12,0)
+            controls.mageWatch=S.Button(links,"调整法师提醒",168,function()show(2)end)
+            controls.mageWatch:SetPoint("LEFT",192,0)
+        end
+        if a.capabilities and a.capabilities.mainHand then
+            selected=2
+            local card=pages[2].section("攻击计时")
+            local expanded=false
+            local function details() return expanded end
+            option(card,{key="attackBar",label="显示主手平砍计时条"})
+            local row=card.row(38)
+            local adjust=S.Button(row,"调整",108,function() expanded=not expanded;n.RefreshOptions() end)
+            controls.attackDetails=adjust
+            adjust:SetPoint("RIGHT",row,"RIGHT",-12,0)
+            local status=S.Text(row,"",444,"GameFontHighlightSmall")
+            status:SetPoint("LEFT",row,"LEFT",12,0)
+            option(card,{key="attackCombat",label="仅战斗中显示"},details)
+            option(card,{key="attackText",label="显示主手剩余秒数"},details)
+            for _,field in ipairs({{"attackWidth","长度"},{"attackHeight","粗细"},{"attackFont","文字大小"}}) do
+                local range=n.liveOptionBounds[field[1]]
+                option(card,{key=field[1],label=field[2],min=range[1],max=range[2]},details)
+            end
+            refresh[#refresh+1]=function()
+                adjust:SetText(expanded and "收起" or "调整")
+                status:SetText(n.attackFault and "无法使用当前客户端的平砍计时" or
+                    not n.db.attackBar and "已关闭" or (n.db.attackCombat and "仅战斗中" or "战斗内外")..
+                    " · 确认主手挥击后显示，计时结束收起")
+                for _,key in ipairs({"attackCombat","attackText","attackWidth","attackHeight","attackFont"}) do
+                    S.SetEnabled(controls[key],n.db.attackBar and not n.preview)
+                end
+                S.SetEnabled(controls.attackBar,not n.preview)
+            end
+            selected=3
+        end
         n.BuildWatch(pages[2],addNote,refresh)
         for key,k in pairs(mapped) do
             if not controls[key] then controls[key]=n.watchControls[k].toggle end
@@ -160,12 +289,13 @@ function n.BuildLiveSettings(a)
         controls.reset=S.Button(c.row(44),"恢复默认",180,function()reset(false)end)
         controls.reset:SetPoint("LEFT",12,0)
         refresh[#refresh+1]=function()controls.reset:SetText(n.liveReset=="all" and "确认恢复默认" or "恢复默认")end
-        for _,pg in ipairs(pages) do pg.frame.content:SetHeight(pg.height+12);pg.frame.UpdateBar() end
+        for _,pg in ipairs(pages) do pg.layout() end
         selected=1
     end
     function n.RefreshOptions()
         if not win or not win:IsShown() or n.LayoutLockedByCombat() then return end
         for _,fn in ipairs(refresh) do fn() end
+        pages[n.prepOnly and 1 or 2].layout()
     end
     S.afterChange=n.RefreshOptions
     function n.OpenOptions()

@@ -33,7 +33,8 @@ function C.new(spec)
             ids[id]=key
         end
     end
-    return setmetatable({canForecast=spec.forecast==true,perSpell=spec.perSpell==true and spec.allowedPower,byID=ids,timers=spec.timers,ignore=spec.ignore or {},accept=spec.accept,recovery=spec.recovery or {},
+    local parallel=spec.capabilities and spec.capabilities.parallel
+    return setmetatable({cadence=spec.capabilities and spec.capabilities.cadence,recheck=parallel and parallel.recheck,continuity=spec.continuity,during=spec.global and spec.global.during,canForecast=spec.forecast==true,perSpell=spec.perSpell==true and spec.allowedPower,byID=ids,timers=spec.timers,ignore=spec.ignore or {},accept=spec.accept,recovery=spec.recovery or {},
         pending={},count=0,seen={},high=0,serial=0,paid={},dirty={},uncertain={},allDirty=1,
         version=1,frame=0,config=1,shape=1,target=1,revision=1,barrier=true},C)
 end
@@ -103,6 +104,30 @@ local function track(s,e)
     s.seen[ticket]=row
     return row,true
 end
+-- Pure manual attacks do not pay for a spell or own a cast ticket.
+-- Invalidate just the sample. All pending requests and dirty clocks survive.
+function C:manual(id)
+    local rule=self.continuity
+    if self.closed or not rule or not rule.manual or not rule.manual[id]
+        or self.byID[id] or self.recovery[id] or self.ignore[id] then return false end
+    self:change("state")
+    return true
+end
+-- Only display a single pending family when all outstanding requests are
+-- for the same exact instant on this selection. No request grants a cast.
+function C:pressWindow(t)
+    if not self.cadence or self.count==0 then return end
+    local first,id,untilTime
+    for ticket,p in pairs(self.pending) do
+        if not self.cadence[self.byID[p.id]] or (id and p.id~=id) or p.started or p.stopped
+            or p.startQuote or p.selection~=t.target or p.config~=t.config or p.shape~=t.shape
+            or p.revision~=t.revision or p.serialAtSend~=t.serial or not p.pressUntil
+            or t.now<p.sentAt or t.now>=p.pressUntil then return end
+        if not first or ticket<first then first,id,untilTime=ticket,p.id,p.pressUntil end
+    end
+    return first,id,untilTime
+end
+
 function C:event(e)
     if self.closed then return nil,"closed" end
     if self.dispatching then self:stop();return nil,"reentrant" end
@@ -114,6 +139,7 @@ function C:event(e)
     if not positive(e.id) or not positive(e.ticket) then
         invalidate(self);return nil,"unmatched"
     end
+    if not e.item and self:manual(e.id) then return nil,"manual" end
     if self.ignore[e.id] and not e.item then return nil,"ignored" end
     local kind=e.kind
     if kind~="sent" and kind~="start" and kind~="delay" and kind~="success" and kind~="failed"
@@ -138,6 +164,15 @@ function C:event(e)
         if fresh then self.count=self.count+1 end
         if fresh then
             p.sentAt=e.now;p.selection=self.target;p.revision=self.revision;p.serialAtSend=self.serial
+            if kind=="sent" and self.cadence and self.cadence[self.byID[e.id]] then
+                p.pressUntil=e.now+.45
+                for _,old in pairs(self.pending) do
+                    if old.id==e.id and old.pressUntil and old.serialAtSend==self.serial
+                        and old.selection==self.target and old.revision==self.revision and old.shape==self.shape then
+                        p.pressUntil=math.min(p.pressUntil,old.pressUntil)
+                    end
+                end
+            end
         end
         p.started=kind=="start"
         local remaining=num(e.remaining) and e.remaining>=0 and e.remaining or 8
@@ -166,7 +201,16 @@ function C:event(e)
         self.dispatching=nil
         if self.closed or not ok or accepted~=true then self:stop();return nil,"rejected" end
     end
-    self.serial=seq;p.serial=seq
+    self.serial=seq;p.serial=seq;self.lastReceipt=e.id
+    if self.cadence and self.cadence[self.byID[e.id]] then
+        -- A second keypress can still fail or receive a distinct success.
+        -- Keep its ticket, but don't let a lost terminal block for eight seconds.
+        for _,other in pairs(self.pending) do
+            if other.id==e.id and other.pressUntil and not other.started then
+                other.deadline=math.min(other.deadline,e.now+.45)
+            end
+        end
+    end
     if e.item or self.recovery[e.id] then self.settle=e.now+.8 end
     for _,k in ipairs(self.timers.family[key] or {key}) do
         self.paid[k]=seq;self.dirty[k]=self.version
@@ -195,6 +239,29 @@ local function independent(s,t,id,row)
 end
 -- A new read is not automatically a confirmed read. The adapter owns the
 -- proof for each source. Keep an unknown or native-only field out of actions.
+-- A cast intent owns no resources. Validate the live reading and receipt
+-- together, then pass only its eligible grey rows to the selector.
+local function intentWindow(s,t,now,o,v)
+    local a=o.intent
+    local r=s.continuity
+    if not r or not a or a.sample~=t or s.count~=1 or not o.casting or o.channeling
+        or not t.reading or a.ticket~=t.reading.key or a.id~=t.reading.id
+        or not num(a.finish) or a.finish~=t.reading.finish/1000 or a.finish<=now
+        or not r.cast[s.byID[a.id]] or not o.gcd or type(o.gcd.clear)~="boolean" then return end
+    local p=s.pending[a.ticket]
+    if not p or not p.started or p.stopped or p.id~=a.id or p.selection~=t.target
+        or p.config~=t.config or p.revision~=t.revision or p.shape~=t.shape
+        or not p.startQuote or p.startQuote.serial~=t.serial or not p.sentQuote
+        or p.startQuote.version<s.allDirty or now>=p.deadline then return end
+    v.castIntent=a.id
+    v.horizon=a.finish-now
+    v.forecast={}
+    for id,row in pairs(a.rows) do
+        if stamped(row,t) and row.checkedAt==t.version and s.byID[id]
+            and row.kind=="wait" and row.intent then v.forecast[id]=row end
+    end
+    return true
+end
 function C:finishFrame(t,now,o)
     if self.closed or not time(self,now) or not t or self.open~=t then return nil,"stale" end
     self.open=nil
@@ -203,7 +270,7 @@ function C:finishFrame(t,now,o)
         or t.revision~=self.revision or not num(t.now) or t.now>now or now-t.now>.5
         or type(o)~="table" or o.sample~=t then return nil,"changed" end
     local v={frame=t.frame,config=t.config,revision=t.revision,target=t.target,shape=t.shape,
-        now=now,version=t.version,serial=t.serial,spells={},free=false,synced=false}
+        now=now,version=t.version,serial=t.serial,lastReceipt=self.lastReceipt,spells={},free=false,synced=false}
     self.view=v
     if self.barrier then self.barrier=false;v.reason="barrier";return v end
     local p,g=o.power,o.gcd
@@ -226,7 +293,10 @@ function C:finishFrame(t,now,o)
             v.castPreview=a
             v.horizon=a.left
             v.forecast={[a.id]={kind="wait",seconds=a.left,through=t.serial,checkedAt=t.version}}
-        elseif g and g.sample==t and o.forecast and (idle or self.count==1) then
+        elseif o.intent then
+            intentWindow(self,t,now,o,v)
+        elseif g and g.sample==t and o.forecast and (idle or self.count==1 or self.cadence and self.count>1) then
+            local press,pressed,expiry=self:pressWindow(t)
             v.forecast={}
             for id,row in pairs(o.forecast) do
                 local pending=row.pending and self.pending[row.pending]
@@ -234,6 +304,10 @@ function C:finishFrame(t,now,o)
                     and pending.config==t.config and pending.shape==t.shape and pending.revision==t.revision
                     and not pending.startQuote and pending.serialAtSend==t.serial and pending.sentAt and now-pending.sentAt<=.45
                     and row.kind=="wait" and not o.casting and not o.channeling
+                if self.cadence and self.cadence[self.byID[id]] then
+                    flight=press and row.pending==press and id==pressed and row.kind=="wait"
+                        and row.untilTime==expiry and now<expiry and not o.casting and not o.channeling
+                end
                 if logical(self,id) and row.sample==t and row.through==t.serial and row.checkedAt==t.version
                     and (not row.untilTime or now<=row.untilTime) and (idle or flight)
                     and ((row.kind=="next" and g.clear==false) or row.kind=="wait") then
@@ -241,6 +315,18 @@ function C:finishFrame(t,now,o)
                 end
             end
             v.horizon=o.horizon
+        end
+    end
+    -- An exception belongs to one spell in this sample. It is not a
+    -- general idle flag and cannot grant a budget or release another skill.
+    if self.during and idle and targetFresh and g and g.sample==t and g.clear==false
+        and o.offBudget and o.offRows then
+        for id,row in pairs(o.offRows) do
+            local checked=self.during[id]==true and independent(self,t,id,row)
+            if checked and checked.ready and checked.through==t.serial and row.affordable==true then
+                v.offGCD=v.offGCD or {}
+                v.offGCD[id]=true
+            end
         end
     end
     -- Restricted numeric power never authorizes the ordinary decision path.
@@ -251,6 +337,20 @@ function C:finishFrame(t,now,o)
             local checked=independent(self,t,id,row)
             if checked and checked.ready and checked.through==t.serial
                 and row.affordable==true then v.limited[id]=true end
+        end
+    end
+    -- This is still one current permission, not a settled balance or an
+    -- unrestricted decision. Do not promote siblings on the same sample.
+    if self.recheck and o.afterKey and self.recheck[self.lastReceipt]==o.afterKey
+        and o.recheck and o.afterObserved and not v.limited and not p and self.perSpell
+        and self.perSpell[o.expectedPower] and g and g.sample==t and g.clear==true
+        and targetFresh and idle and self.during and self.during[self.lastReceipt] then
+        local id=o.recheck.id
+        local row=independent(self,t,id,o.recheck)
+        if self.byID[id]==o.afterKey and id~=self.lastReceipt and row and row.ready and row.through==t.serial
+            and o.recheck.affordable==true then
+            v.limited={[id]=true}
+            v.rechecked=id
         end
     end
     if not stamped(p,t) or not stamped(g,t) or not natural(p.kind) or p.kind~=o.expectedPower
@@ -282,4 +382,13 @@ function C:available(v,id,now,reserved,authorized)
         end
     end
     return true
+end
+
+-- A success without an anchor preserves the existing end. Cast-time
+-- and channel starts are observed independently by the live reader.
+function C:globalEnd(spec,event,previous)
+    local lengths=spec.gcd or (spec.global and spec.global.onSuccess)
+    local length=lengths and lengths[event.id]
+    if length then return event.now+length end
+    return previous
 end

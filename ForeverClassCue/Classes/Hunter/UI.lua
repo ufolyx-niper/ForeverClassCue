@@ -152,7 +152,16 @@ local function RangeStyle()
     if ns.db.rangeStyle=="arrows" and not ns.rangeArrows then return "words" end
     return ns.db.rangeStyle
 end
+-- These indicator regions have a single writer. Never cache native aura
+-- state, timers, glow playback, range calculations or event evidence.
+local rangeMemory={}
+local shown={}
+local function indicator(region,want)
+    want=not not want
+    if shown[region]~=want then region:SetShown(want);shown[region]=want end
+end
 local function Render(periodic)
+    if not periodic then shown={} end
     if not root then return end
     if ns.RefreshEditControls then ns.RefreshEditControls() end
     if ns.UpdateStingPreview then ns.UpdateStingPreview() end
@@ -177,31 +186,43 @@ local function Render(periodic)
     group:SetShown((burst or marking) and #slots>0);group:EnableMouse(preview and not ns.cue)
     root:EnableMouse(preview)
     local warning,bright=ns.DistanceWarning(lastState,visible and not preview)
-    ns.shownDistance=warning
     if preview and ns.db.rangeAlert then warning="调距离" end
-    if not periodic and ns.RefreshMana then ns.RefreshMana() end
     local key=preview and "arcane" or lastOutput.key
     if key=="mark" or key=="sting" or key=="auto" then key=nil end
     -- A pinned shot can go out of range during a GCD. Suppress only that
     -- stale image, never a valid Hawk or Sniper Shot.
     if key=="sniperTwo" and (warning or not ns.db.mmSniper or ns.db.fillMode=="off") then key=nil end
     local offered=key and lastState.spells and lastState.spells[key]
-    if not preview and warning and offered and offered.range==false and not ns.selfSpell[key] and key~="volley" then key=nil end
+    if not preview and offered and offered.range==false and not ns.selfSpell[key] and key~="volley" then key=nil end
+    -- Bridge only the start of a verified range loss. Leave DistanceHint,
+    -- sound/pulse timing, the shot clocks and the recommendation untouched.
+    local s=lastState
+    if periodic and visible and not preview and s.inCombat and s.playerAlive and s.target
+        and ns.db.rangeAlert and not s.scanBlocked and not s.casting then
+        local prior=rangeMemory.key and s.spells and s.spells[rangeMemory.key]
+        local fresh=key and offered and offered.range==true and not ns.selfSpell[key] and key~="volley"
+        local lost=not key and prior and prior.range==false and ns.ReadAPI.Call(HasFullControl)==true
+        if ns.RangeFeedback(rangeMemory,s.now,s.generation,s.actionSerial,fresh and key,lost) and not warning then
+            warning=ns.DistanceHint(s) or "调距离"
+        end
+    else rangeMemory.key=nil end
+    if preview then ns.shownDistance=nil else ns.shownDistance=warning end
+    if not periodic and ns.RefreshMana then ns.RefreshMana() end
     local style=RangeStyle()
     local word=rangeWords[warning]
-    ns.rangeHolder:SetShown(word~=nil and style~="frame")
-    ns.rangeText:SetShown(word~=nil and style=="words")
+    indicator(ns.rangeHolder,word~=nil and style~="frame")
+    indicator(ns.rangeText,word~=nil and style=="words")
     if ns.rangeArrows then
-        for code,g in pairs(ns.rangeArrows) do g:SetShown(style=="arrows" and word==code) end
+        for code,g in pairs(ns.rangeArrows) do indicator(g,style=="arrows" and word==code) end
     end
     for _,edge in ipairs(ns.rangeEdges) do
-        edge:SetShown(warning~=nil)
+        indicator(edge,warning~=nil)
         if warning then edge:SetColorTexture(1,bright and .76 or .06,bright and .36 or .03,1) end
     end
     if ns.jointEdges then
-        for _,edge in ipairs(ns.jointEdges) do edge:SetShown(visible and ns.cue~=nil and key~=nil and not warning) end
+        for _,edge in ipairs(ns.jointEdges) do indicator(edge,visible and ns.cue~=nil and key~=nil and not warning) end
     end
-    ns.singleBadge:SetShown(visible and ns.singleLock==true and key~=nil and not preview)
+    indicator(ns.singleBadge,visible and ns.singleLock==true and key~=nil and not preview)
     if word and style=="words" then ns.rangeText:SetText(word) end
     mainButton:SetShown(visible and key~=nil);mainButton:EnableMouse(visible and key~=nil and not preview and not lastState.inCombat)
     -- Colour: press this next. Grey: nothing is ready by then, this is the soonest.
@@ -213,8 +234,8 @@ local function Render(periodic)
     if caption=="调距离" then caption=nil end
     local compact=ns.db.mainSize<44 and key and digits
     local showCaption=visible and not warning and ns.db.cueLabels and caption~=nil and not compact
-    ns.actionLabel:SetShown(showCaption)
-    ns.fillBadge:SetShown(visible and key=="sniperTwo")
+    indicator(ns.actionLabel,showCaption)
+    indicator(ns.fillBadge,visible and key=="sniperTwo")
     ns.lastDisplayReason=ns.CueCore.displayReason(ns.db.enabled,preview,lastState.scanBlocked,visible,key~=nil,
         warning and "range" or not lastState.target and "no-target" or showCaption and "caption" or "empty")
     if caption then
@@ -600,6 +621,7 @@ function ns.UpdateUI(s,out,periodic)
     Render(periodic)
 end
 function ns.ShowError()
+    rangeMemory.key=nil;shown={}
     ns.shownDistance=nil
     renderFault=true;ns.lastDisplayReason="fault"
     if ns.preview then Render();return end

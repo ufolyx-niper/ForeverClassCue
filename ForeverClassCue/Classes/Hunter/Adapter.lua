@@ -2,6 +2,10 @@
 select(2,...).RegisterModule("HUNTER","Adapter",function(...)
 local _,ns=...
 local api=ns.ReadAPI
+local factsAPI=ns.SpellFacts
+-- The main spell table and optional lower ranks must use the same quote.
+local function manaCost(id) return factsAPI.firstCost(id,0) end
+local Cooldown,Remaining,Duration=factsAPI.cooldown,factsAPI.remaining,factsAPI.duration
 local Call,Pair,Field,Num,Now,CastInfo,SpellAPI=api.Call,api.Pair,api.Field,api.Num,api.Now,ns.CastInfo,api.SpellAPI
 ns.known={};ns.cooldownCache={};ns.fences={};ns.pending={};ns.inferred={};ns.attempts={};ns.generation=0
 ns.successAt={};ns.markSeen={};ns.sentCasts={}
@@ -89,25 +93,15 @@ function ns.ReadHawkSlots(changedSlot,force)
     ns.HawkTracker.Observe(ns.hawkState,rows,complete,changed,now)
     ns.hawks=ns.hawkState.records
 end
-local function Cooldown(id)
-    local info,ok=SpellAPI("GetSpellCooldown",id)
-    if not ok or type(info)~="table" then return {} end
-    local rate,readable=Field(info,"modRate")
-    if readable and rate==nil then rate=1 end -- compatibility for APIs without this field
-    return {active=Field(info,"isActive"),enabled=Field(info,"isEnabled"),rate=Num(rate),
-        start=Num(Field(info,"startTime")),duration=Num(Field(info,"duration"))}
-end
-local function Remaining(cd,now)
-    if cd.enabled~=true then return nil end
-    if cd.active==false then return 0 end
-    if cd.active==true and cd.start and cd.duration and cd.rate==1 then return math.max(0,cd.start+cd.duration-now) end
-end
 -- The isOnGCD flag is sampled only from its documented event context.
 function ns.CooldownEvent()
     local now=Now()
     for key,id in pairs(ns.known) do
-        local info=SpellAPI("GetSpellCooldown",id)
-        ns.cooldownCache[ns.TimerKey(key,id)]={id=id,stamp=now,gcd=Field(info,"isOnGCD")}
+        local timer=ns.TimerKey(key,id)
+        local gcd=factsAPI.eventGCD(id)
+        local row=ns.cooldownCache[timer]
+        if not row then row={};ns.cooldownCache[timer]=row end
+        row.id,row.stamp,row.gcd=id,now,gcd
     end
 end
 -- Bounded fallback only after an observed player cast. Static cooldowns may
@@ -119,50 +113,10 @@ local function RecordShotTimer(key,id,now)
     if not timedShots[key] then return end
     local base,gcd=Pair(GetSpellBaseCooldown,id)
     base=Num(base);gcd=Num(gcd)
-    for _,member in ipairs(ns.family[key] or {key}) do
-        local seconds
-        if base and base>0 and base<=60000 then
-            if ns.family[key] then seconds=ns.ClockDuration(key,member) else seconds=base/1000 end
-        end
-        local target=member==key and id or ns.known[member]
-        estimatedEnds[member]=seconds and {ends=now+seconds,id=target} or nil
-    end
+    ns.CastDurations(ns.cooldowns,key,id,ns.known,base,now,estimatedEnds,ns.ClockDuration)
     if gcd and gcd>0 and gcd<=2000 and not ns.castTime[key] then estimatedGCD=now+gcd/1000 end
 end
-local function Duration(id,ignoreGCD)
-    local object=SpellAPI("GetSpellCooldownDuration",id,ignoreGCD)
-    if not object then return nil,nil,nil end
-    local zero=Call(function() return object:IsZero() end)
-    local remaining=Num(Call(function() return object:GetRemainingDuration() end))
-    if remaining and remaining<0 then remaining=nil end
-    if type(zero)~="boolean" then zero=nil end
-    return object,zero,remaining
-end
--- Preserve the event clock (including its personal-CD inference).
--- A positive Forever reference can cover a missed event. A missing,
--- idle or stuck reference never cancels an observed cast.
-local busySince,referenceStart
-local function supplement(gcd,now)
-    local ref=Cooldown(29515)
-    if ref.enabled~=true or ref.active~=true then busySince=nil;referenceStart=nil;return end
-    if not busySince or now<busySince then busySince=now;referenceStart=nil end
-    -- Adjacent GCDs may leave no idle sample. Only a fresh, strictly newer
-    -- public start permits another window. An unchanged flag cannot renew it.
-    if ref.start and ref.start>0 and ref.start<=now and now-ref.start<1.5
-        and (not referenceStart or ref.start>referenceStart) then
-        referenceStart=ref.start;busySince=ref.start
-    end
-    if gcd.active or now-busySince>=1.5 then return end
-    local obj,zero,left=Duration(29515,false)
-    left=left or Remaining(ref,now)
-    if zero==true or left and (left<=0 or left>1.6) then return end
-    gcd.active=true
-    gcd.source=29515
-    gcd.start=ref.start or busySince
-    gcd.remaining=left or (1.5-(now-busySince))
-    gcd.estimated=not left
-    return obj
-end
+local supplement,resetSupplement=factsAPI.supplementClock(29515,1.5)
 local function Availability(key,id,gcd,now,sample)
     local usable,oom,ok=Pair(C_Spell and C_Spell.IsSpellUsable,id)
     local cd=sample or Cooldown(id);local remaining=Remaining(cd,now)
@@ -284,32 +238,6 @@ local function BurstAvailability(key,id,gcd,now,usable,oom,cd)
     if gcd.active==true then return true,source.." / 公共CD保留" end
     return false,"非公共CD期间不可用"
 end
-local function Cost(id)
-    local costs=SpellAPI("GetSpellPowerCost",id)
-    if type(costs)~="table" then return nil end
-    for i=1,8 do
-        local row=Field(costs,i)
-        if not row then break end
-        if Field(row,"type")==0 then return Num(Field(row,"cost")) end
-    end
-end
-local function Aura(key)
-    if Call(C_Secrets and C_Secrets.ShouldAurasBeSecret)==true then return nil end
-    local unknown=false
-    for i=1,40 do
-        local a,ok=Call(C_UnitAuras and C_UnitAuras.GetAuraDataByIndex,"target",i,
-            key=="mark" and "HARMFUL" or "HARMFUL|PLAYER")
-        if not ok then return nil end
-        if a==nil then if unknown then return nil end;return false end
-        local id,readable=Field(a,"spellId")
-        if not readable then unknown=true
-        elseif id and ns.byID[id]==key then
-            local expires=Num(Field(a,"expirationTime"))
-            return true,expires and expires>0 and math.max(0,expires-Now()) or nil
-        end
-    end
-    return nil -- bounded/partial enumeration cannot prove absence.
-end
 local RecordMark
 local function TargetIdentity()
     local guid=Call(UnitGUID,"target")
@@ -351,11 +279,13 @@ function ns.Sent(unit,targetName,guid,id)
     unit=ns.Clean(unit);targetName=ns.Clean(targetName);guid=ns.Clean(guid);id=ns.Clean(id)
     if unit=="player" and type(id)=="number" then
         local k=ns.byID[id]
+        -- The next swing can still spend mana. Keep only the short
+        -- filler budget guard; it does not start the global shot clock.
         if k and k~="auto" then ns.fillPendingUntil=Now()+.6 end
     end
     if unit~="player" or type(guid)~="string" or type(id)~="number" then return end
     local key=ns.byID[id]
-    if key and key~="auto" and not ns.burstOption[key] then
+    if key and key~="auto" and not ns.burstOption[key] and ns.global.byID[id].seconds~=0 then
         local at=Now()
         if ns.ClockSent(key,at,ns.family[key],guid) then
             -- No cast bar will announce this one: the press itself is the action.
@@ -414,7 +344,7 @@ function ns.Succeeded(unit,guid,id)
         if not isBurst and key~="auto" then ns.successAt[k]=now end
     end
     if isBurst then ns.lastBurstAt=now
-    elseif key~="auto" then
+    elseif key~="auto" and ns.global.byID[id].seconds~=0 then
         -- A provisional press was already counted as the action when it was sent.
         if not provisional then ns.actionSerial=(ns.actionSerial or 0)+1 end
         ns.lastActionAt=now
@@ -461,7 +391,7 @@ function ns.Succeeded(unit,guid,id)
     end
 end
 local function AuraState(key,now,observe)
-    local active,remaining=Aura(key)
+    local active,remaining=factsAPI.effect(ns.Watch.spec(key).source,ns.byID)
     if key=="sting" and observe then ns.ObserveStingResult(now,active) end
     local attempt=ns.attempts[key]
     if key=="mark" then
@@ -521,21 +451,7 @@ end
 local trackingSpells={[1]=1494,[2]=19879,[3]=19878,[4]=19880,[5]=19882,[6]=19884,[7]=19883}
 local trackingCache={}
 ns.trackingCache=trackingCache
-local function TalentConfig()
-    local spec=C_SpecializationInfo
-    local config
-    if spec and spec.GetActiveSpecGroup and spec.GetCombatConfigIDForSpecGroup then
-        local group,ok=Call(spec.GetActiveSpecGroup)
-        if not ok then return false end
-        if type(group)=="number" then
-            config,ok=Call(spec.GetCombatConfigIDForSpecGroup,group)
-            if not ok then return false end
-        end
-    end
-    if config==nil then config=Call(C_ClassTalents and C_ClassTalents.GetActiveConfigID) end
-    if not Num(config) or config<=0 then return false end
-    return config
-end
+local TalentConfig=api.SpecGroupConfig
 -- Only a complete, committed three-way read can establish a point leader.
 local treesByGroup={[11372]="bm",[11371]="mm",[11370]="sv"}
 function ns.ReadTree()
@@ -543,29 +459,7 @@ function ns.ReadTree()
     local t=C_Traits
     if not config or not t then return end
     if t.ConfigHasStagedChanges and Call(t.ConfigHasStagedChanges,config)~=false then return ns.pointSpec end
-    local tree=Num(Field(Field(Call(t.GetConfigInfo,config),"treeIDs"),1))
-    if not tree then return end
-    local groups=Call(t.GetGroupDisplayInfoByTreeID,tree)
-    local ids,seen={},{}
-    for i=1,16 do
-        local row=Field(groups,i)
-        if not row then break end
-        local id=Num(Field(row,"groupID"))
-        if treesByGroup[id] and not seen[id] then ids[#ids+1]=id;seen[id]=true end
-    end
-    if #ids~=3 then return end
-    local spend=Call(t.GetGroupCurrencyInfo,config,ids)
-    local best,lead=0,"generic"
-    for i=1,3 do
-        local row=Field(spend,i)
-        local id=Num(Field(row,"traitNodeGroupID"))
-        local points=Num(Field(Field(Field(row,"currencyInfos"),1),"spent"))
-        if not seen[id] or not points or points<0 or points%1~=0 then return end
-        seen[id]=nil
-        if points>best then best,lead=points,treesByGroup[id]
-        elseif points==best then lead="generic" end
-    end
-    return lead
+    return api.GroupLeader(t,config,treesByGroup,"generic")
 end
 local function ImprovedTracking()
     local config=TalentConfig();if not config then return false end
@@ -577,40 +471,13 @@ end
 -- Improved Arcane Shot (talent spell 19454): 0.3 s off Arcane Shot per rank.
 -- Read out of combat by walking the active talent tree; nil when unreadable.
 local ARCANE_TALENT=19454
+local setSlots={1,3,5,7,8,10}
 local function ArcaneCut()
-    local config=TalentConfig();if not config then return nil end
-    local traits=C_Traits;if not traits then return nil end
-    local info=Call(traits.GetConfigInfo,config)
-    local trees=Field(info,"treeIDs");if type(trees)~="table" then return nil end
-    local seen=0
-    for _,tree in ipairs(trees) do
-        local nodes=Call(traits.GetTreeNodes,tree)
-        if type(nodes)=="table" then
-            for _,node in ipairs(nodes) do
-                seen=seen+1;if seen>400 then return nil end
-                local data=Call(traits.GetNodeInfo,config,node)
-                local entry=Field(Field(data,"activeEntry"),"entryID")
-                local rank=Num(Field(data,"activeRank"))
-                if entry and rank and rank>0 then
-                    local definition=Field(Call(traits.GetEntryInfo,config,entry),"definitionID")
-                    local spell=definition and Field(Call(traits.GetDefinitionInfo,definition),"spellID")
-                    if spell==ARCANE_TALENT then return math.min(1.5,rank*0.3) end
-                end
-            end
-        end
-    end
-    return seen>0 and 0 or nil
+    local rank=api.ObservedRank(TalentConfig(),ARCANE_TALENT)
+    if rank then return math.min(1.5,rank*.3) end
 end
--- C_Item.GetItemInfo returns the set ID at position 16.
-local function SetID(item) return (select(16,C_Item.GetItemInfo(item))) end
 local function FivePieces()
-    if not (C_Item and C_Item.GetItemInfo and GetInventoryItemID) then return false end
-    local count=0
-    for _,slot in ipairs({1,3,5,7,8,10}) do
-        local item=Num(Call(GetInventoryItemID,"player",slot))
-        if item and Call(SetID,item)==2101 then count=count+1 end
-    end
-    return count>=5
+    return (api.SetPieces(2101,setSlots) or 0)>=5
 end
 local clockConfigAt
 -- Out of combat only: talent and base cooldowns for the player's own clock.
@@ -675,16 +542,9 @@ function ns.TrackingIcon(s)
     end
     local icons=trackingCache.icons
     if not icons or not next(icons) then return nil end
-    local ok,_,kind=pcall(UnitCreatureType,"target")
-    if not ok then return nil end
-    if issecretvalue and issecretvalue(kind) then
-        -- Display sink only: do not store or inspect this value or the
-        -- resulting layout. The snapshot contains only public menu images.
-        if ns.SetTrackingDisplayValue and ns.SetTrackingDisplayValue(kind) then
-            s.nativeTrackingIcons=icons
-        end
-        return nil
-    end
+    local kind,native=ns.ReadAPI.CreatureTypeID("target",ns.SetTrackingDisplayValue)
+    if native then s.nativeTrackingIcons=icons end
+    if not kind then return nil end
     trackingCache.spell=trackingSpells[kind]
     return icons[kind]
 end
@@ -707,7 +567,9 @@ function ns.Snapshot(observeSting,periodic)
     s.lastActionAt=ns.lastActionAt;s.lastActionKey=ns.lastActionKey;s.lastBurstAt=ns.lastBurstAt
     s.selectionBlockedUntil=now
     for key,untilTime in pairs(ns.fences) do
-        if key~="auto" and not ns.burstOption[key] and ns.known[key] and untilTime>s.selectionBlockedUntil then
+        if key~="auto" and not ns.burstOption[key] and ns.known[key]
+            and (not ns.global.byKey[key] or ns.global.byKey[key].seconds~=0)
+            and untilTime>s.selectionBlockedUntil then
             s.selectionBlockedUntil=untilTime
         end
     end
@@ -800,7 +662,7 @@ function ns.Snapshot(observeSting,periodic)
     if gcd.clock then
         local extra=supplement(gcd,now)
         if gcd.source then gcdObject=extra end
-    else busySince=nil;referenceStart=nil end
+    else resetSupplement() end
     s.gcdSource=gcd.source or (gcd.clock and "clock" or 61304)
     s.gcdClock=gcd.clock
     s.gcdEstimated=gcd.estimated
@@ -822,11 +684,7 @@ function ns.Snapshot(observeSting,periodic)
             local ready,remaining,oom,usable,burstReady,facts=Availability(key,id,gcd,now,sample)
             local burstReason
             if ns.burstOption[key] then burstReady,burstReason=BurstAvailability(key,id,gcd,now,usable,oom,sample) end
-            local range,rangeReadable=SpellAPI("IsSpellInRange",id,"target")
-            if rangeReadable and range==nil and (key=="sniper" or key=="aimed" or key=="arcane" or key=="mark") then
-                local name=SpellAPI("GetSpellName",id)
-                if type(name)=="string" then range=SpellAPI("IsSpellInRange",name,"target") end
-            end
+            local range=factsAPI.range(id,"target",key=="sniper" or key=="aimed" or key=="arcane" or key=="mark")
             if s.spec=="mm" and (key=="aimed" or key=="sniper") then
                 facts.castMS=Num(Field(SpellAPI("GetSpellInfo",id),"castTime"))
                 facts.instant=facts.castMS==0
@@ -834,7 +692,7 @@ function ns.Snapshot(observeSting,periodic)
             -- Base cooldown ignores talented reductions. Do not sort MM by it.
             if s.spec=="mm" and facts.estimated and not gcd.clock then remaining=nil;facts.estimated=nil end
             s.spells[key]={id=id,ready=ready,remaining=remaining,oom=oom,range=range,usable=usable,burstReady=burstReady,burstReason=burstReason,
-                queued=Call(IsCurrentSpell,id),cost=Cost(id),succeededAt=ns.successAt[ns.TimerKey(key,id)]}
+                queued=Call(IsCurrentSpell,id),cost=manaCost(id),succeededAt=ns.successAt[ns.TimerKey(key,id)]}
             for k,v in pairs(facts or {}) do s.spells[key][k]=v end
             if key=="mark" and range==false and db.rangeAlert then
                 local info=SpellAPI("GetSpellInfo",id)
@@ -876,7 +734,7 @@ function ns.Snapshot(observeSting,periodic)
     s.markPending=ns.attempts.mark~=nil and now-ns.attempts.mark.at<2
     s.stingQuietReason=ns.StingQuietReason(now)
     if db.fillMode~="off" and db.mmSniper and s.spec=="mm" and ns.known.sniper==1310786 then
-        local ok,candidate,why=pcall(ns.ReadFiller,s,feigning,Cost)
+        local ok,candidate,why=pcall(ns.ReadFiller,s,feigning,manaCost)
         if ok then s.filler=candidate;s.fillReason=why else s.fillReason="读取二级状态失败" end
     end
     return s
@@ -949,7 +807,7 @@ local function Event(_,event,...)
         guid=ns.Clean(guid);id=ns.Clean(id);local key=type(id)=="number" and ns.byID[id] or nil
         local at=Now()
         if event=="UNIT_SPELLCAST_START" then
-            if key and key~="auto" and not ns.burstOption[key] then ns.ClockStart(ns.TimerKey(key,id),at) end
+            if key and key~="auto" and not ns.burstOption[key] and ns.global.byID[id].seconds~=0 then ns.ClockStart(ns.TimerKey(key,id),at) end
         else
             if key and ns.ClockProvisional(key) then ns.ClockFailed(key,at,guid);FenceProvisional(key)
             else ns.ClockInterrupt(key and ns.TimerKey(key,id),at) end
@@ -1010,31 +868,37 @@ events:SetScript("OnEvent",function(...)
     local ok=pcall(Event,...)
     if not ok then ns.lastError=true end -- no secret-bearing error string is persisted/printed.
 end)
-local elapsedTotal,nextShotCheck=0,nil
-events:SetScript("OnUpdate",function(_,elapsed)
-    if not ns.db then return end
-    elapsedTotal=elapsedTotal+elapsed
-    if elapsedTotal<(ns.refreshCooldown and .05 or .1) and not ns.refreshShot and (not nextShotCheck or Now()<nextShotCheck) then return end
-    elapsedTotal=0;ns.refreshShot=nil;ns.refreshCooldown=nil;nextShotCheck=nil
-    local ok=pcall(function()
+-- Use current module functions even after skill refresh or instrumentation.
+events:SetScript("OnUpdate",ns.ActionCycle({
+    enabled=function() return ns.db end,
+    now=Now,
+    schedule=function() return ns.refreshCooldown and .05 or .1,ns.refreshShot end,
+    consume=function() ns.refreshShot=nil;ns.refreshCooldown=nil end,
+    prepare=function()
         local locked=ns.LayoutLockedByCombat()
         if ns.layoutRefreshPending or locked~=ns.lastLayoutLock then
             ns.layoutRefreshPending=nil;ns.lastLayoutLock=locked;if ns.RefreshOptions then ns.RefreshOptions() end
         end
         if ns.retryBook and Now()>=ns.retryBook then ns.ScanSpells(nil,nil,true)
         elseif ns.nextScan and Now()>=ns.nextScan and not locked then ns.ScanSpells() end
-        local s=ns.Snapshot(true,true);local out=ns.Rotate(s)
+    end,
+    sample=function() return ns.Snapshot(true,true) end,
+    choose=function(s) return ns.Rotate(s) end,
+    present=function(s,out)
         ns.fillStatus=out.key=="sniperTwo" and "建议二级" or
             (s.fillReason or (s.filler and "空档过短或主技能优先") or "检查射击专精、三级狙击及开关")
-        -- Turn grey into colour on time instead of at the next 0.1 s tick.
-        if out.grey and out.remaining and out.remaining>0 then nextShotCheck=s.now+out.remaining end
         ns.UpdateUI(s,out,true)
+    end,
+    observe=function(s,out)
         if ns.Record then ns.Record.hunter(s,out,ns.lastDisplayReason) end
         if ns.ProbeTick then pcall(ns.ProbeTick,s) end
         if ns.TraceIcon then pcall(ns.TraceIcon,s,out,ns.lastDisplayReason) end
-    end)
-    if not ok then ns.ClearRotation();ns.lastError=true;if ns.ShowError then ns.ShowError() end end
-end)
+    end,
+    fault=function()
+        ns.ClearRotation();ns.lastError=true
+        if ns.ShowError then ns.ShowError() end
+    end,
+}))
 function ns.StartClass()
     Event(events,"PLAYER_LOGIN")
     return ns.db~=nil

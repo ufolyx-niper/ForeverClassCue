@@ -21,11 +21,7 @@ function ns.ResolvePendingScan()
         CommitSpells(c.known,c.ids,c.uncertain,false);ns.scanPending=true
     end
 end
-local function Learned(id)
-    local yes=Call(IsPlayerSpell,id)
-    if type(yes)~="boolean" then yes=Call(C_SpellBook and C_SpellBook.IsSpellKnown,id) end
-    if type(yes)=="boolean" then return yes end
-end
+local Learned=api.Learned
 -- No protected layout or migration here. A reload has no trustworthy skill
 -- cache. An ordinary talent notification must not erase a live rotation.
 local function CombatScan(now,reset,retry)
@@ -38,15 +34,8 @@ local function CombatScan(now,reset,retry)
     if not reset and not ns.retryBook and next(ns.known) then return end
     -- A timer retries only unresolved groups. Skill events still read a
     -- fresh map, and a specialization change invalidates every confirmation.
-    local ranks=ns.spells
-    if retry and next(ns.known) and not reset then
-        ranks={}
-        for key in pairs(ns.unknownSpells) do ranks[key]=ns.spells[key] end
-    end
-    local known,ids,uncertain=ns.CueCore.confirmed(ranks,Learned)
-    if ranks~=ns.spells then
-        for key,id in pairs(ns.known) do known[key]=id;ids[id]=key end
-    end
+    local known,ids,uncertain=ns.CueCore.retryRanks(ns.spells,Learned,
+        retry and not reset and ns.known,ns.unknownSpells)
     local changed=reset
     for key,id in pairs(known) do if ns.known[key]~=id then changed=true end end
     for key,id in pairs(ns.known) do if known[key]~=id then changed=true end end
