@@ -31,11 +31,13 @@ The main icon shows the current suggestion. You choose every target and press ev
 
 For Retribution and basic Paladin cues, a small gold square in the upper left corner of an icon marks an ability you can press now. If two icons are marked, press either one first. You may not have enough time or mana for both. The coloured next icon is only a preview. A confirming state does not mean the ability has succeeded.
 
-Some combat information cannot currently be read by addons, so cues may be missing or less certain. For Arcane Mages, this can affect the Arcane Blast stack count. Diagnostics are off by default. If you turned them on yourself, that choice is kept.
+Some combat information cannot currently be read by addons, so cues may be missing or less certain. For Arcane Mages, this can affect the Arcane Blast stack count.
 
 Only your current class loads. You can select a profile for each character. Characters of different classes can use the same profile and share its position and scale, while class-specific settings and icon order stay separate.
 
-Combat diagnostic recording is off by default and stays on your computer if enabled.
+Forever Class Cue shows mana recovery cues for Hunters and Mages. Both classes have potion and rune cues, and Mages also have mana gem and Evocation cues. Potion cues appear on raid bosses by default, and an option extends them to all combat, including levelling. Paladins can replace the mana display with a potion cue or a combined potion and rune cue. Druids have the same option, which applies only in caster or Moonkin form. For Arcane Mages, the addon does not preview a paid Arcane Blast when stacks are unknown or at maximum, or while the fourth charge is being cast. Missile Barrage has its own separate cue, and no cue asks for a cast to be interrupted.
+
+Combat diagnostic recording is on by default and saved locally on your computer. If you turn it off in /fcc, it stays off.
 
 ### 简体中文使用说明
 
@@ -59,9 +61,9 @@ Combat diagnostic recording is off by default and stays on your computer if enab
 
 中央只提示基础循环。读条中确认下一招时，显示彩色图标和「下个」，即使关闭技能名也保留这两个字。金色方标才表示当前可按。灰色「等待」表示还在等冷却或确认。预告不能保证下一发的蓝量，也不代表客户端已经接受这次按键。飞弹引导中不催换招。
 
-连续施法时，两个预告都成立才短暂确认变化，避免冷却读数交接时来回跳。换目标、原技能失效、有当前可按动作时立即重判。奥冲满层通常改用基础法术，只有节能且明确本次免费等条件都满足时才有例外。
+连续施法时，两个预告都成立才短暂确认变化，避免冷却读数交接时来回跳。换目标、原技能失效、有当前可按动作时立即重判。奥法先看奥术愤怒，再看奥冲。奥冲层数读不到、已经满层或正在读第四发时，不预告下一发付费奥冲。确认节能且本次免费时仍可提示当前奥冲。奥术技能不合适时，优先用已学且可用的寒冰箭填充。
 
-寒冰指、升温、飞弹连射在上排分别显示冰枪、炎爆、飞弹图标，默认高亮，升温只有三层才高亮。主位不会为了触发或积累升温换招。触发格只说明状态，不保证能施法。已经在连按时不用打断当前读条，留意触发剩余时间，自行决定下一发。气定、主动爆发和控制仍由玩家决定。
+默认布局上排显示寒冰指、法力补给和飞弹连射，侧面显示升温。升温达到三层时高亮。主位不会为了触发或积累升温换招。触发格只说明状态，不保证能施法。已经在连按时不用打断当前读条，留意触发剩余时间，自行决定下一发。气定、主动爆发和控制仍由玩家决定。
 
 脱战输入 /fcc → 监控与布局，按需把触发格移到侧面、调整高亮或关闭。左侧仍看奥冲层数。火冲和冰枪共享冷却。光环受限时由游戏尝试显示寒冰指和连射，不猜倒计时、层数或命中。未实测的客户端可能少报。
 
@@ -71,9 +73,13 @@ Combat diagnostic recording is off by default and stays on your computer if enab
 
 打开群体打法后，可用 /fcc area far 或 /fcc area near 确认对应位置 8 秒，/fcc area cancel 撤销临时确认。只在有足够交战目标且与所选打法相符时使用。怪物散开时请切回单体。姓名板、距离或技能费用不明时可能不显示。引导中不催打断。
 
-/fcc → 职业设置 → 补给。右侧战斗中看回蓝物品，副本脱战看制备。默认优先团本首领战的大蓝，再看可用宝石，默认保留治疗石。符文默认关闭，只在团本首领战、无优先宝石且生命达到所选比例和 2000 时考虑。下排唤醒在法力不高于 20% 且站定时提醒，自己判断能否持续引导。所有提示都不会代按。
+脱战输入 /fcc，进入「职业设置」的「补给」。法师可分别开关法力药水、法力宝石、符文和唤醒。宝石在战斗中提醒，脱战可检查是否需要制造。药水和符文默认只在团本首领战提醒。符文默认关闭。唤醒在法力不高于 20% 且站定时提醒。
 
-在「监控与布局」调整显隐和位置，/fcc edit 预览，外观页恢复布局。旧自定义右栏已有图标时，新物品格默认隐藏。先在监控与布局腾出位置，再打开法力补给。退回旧版本前请保留原版导出串，新版新增项旧版不能识别。尚未实机验证。
+「详细设置」可将药水和符文扩展到所有战斗。宝石与符文共用冷却，同时开启后可改成符文优先。默认先用宝石，保留可用治疗石。药水另算冷却，可选择在药水和宝石都可用时先用宝石。符文要求生命达到设定比例且至少有 2000 点。优先物品不可用时检查其他符合条件的物品。读条和引导本身不会关闭物品提醒。
+
+猎人和法师按背包中的可用药水与法力缺口选择档次。圣骑士和德鲁伊可在「职业设置」选择用法力格显示补给，默认保留资源数值。圣骑士需开启法力监控，德鲁伊需开启状态显示，且只在人形和枭兽形态替换法力数值。萨满的药水和符文提醒暂未开放。
+
+在「监控与布局」调整显隐和位置，/fcc edit 预览，外观页恢复布局。已保存的自定义监控位置继续生效。若补给仍在右侧，可在「监控与布局」与上排图标交换位置。退回旧版本前请保留原版导出串，新版新增项旧版不能识别。尚未实机验证。
 
 ## 圣骑士攻击计时
 
@@ -176,7 +182,7 @@ Combat diagnostic recording is off by default and stays on your computer if enab
 
 战斗记录会区分下一招、等待和隐藏提示等情况。猎人还会记录目标数量的选择方式。自动估算只能说明插件当时采用了几个目标，实际命中数需核对战斗日志。旧版记录缺少显示条件时，不推断主图标中断。
 
-正式版战斗记录默认关闭。曾手动开启或关闭的角色保留原选择。开启后每个角色在本机保存最近 3600 条记录。五个职业都记录战斗起止和推荐时实际运行的插件版本。短时间内同一技能的重复失败按类型合并，保留次数和首末时间。成功施法、切换目标和推荐变化单独记录。可在 /fcc 的「诊断」里开启、停止、标记或清空。更新后先脱战 /reload，输入 /fcc status 核对当前版本。遇到漏报时输入 /fcc trace mark，打完后脱战 /reload 写入角色存档。无需一直录屏。记录只存本机，不随配置分享。游戏原生图标的实际显示仍需画面核对。
+战斗记录默认开启。手动关闭后，更新插件也不会自动开启。开启后每个角色在本机保存最近 3600 条记录。五个职业都记录战斗起止和推荐时实际运行的插件版本。短时间内同一技能的重复失败按类型合并，保留次数和首末时间。成功施法、切换目标和推荐变化单独记录。可在 /fcc 的「诊断」里开启、停止、标记或清空。更新后先脱战 /reload，输入 /fcc status 核对当前版本。遇到漏报时输入 /fcc trace mark，打完后脱战 /reload 写入角色存档。无需一直录屏。记录只存本机，不随配置分享。游戏原生图标的实际显示仍需画面核对。
 
 ## 读懂技能提示
 
@@ -424,7 +430,7 @@ Combat diagnostic recording is off by default and stays on your computer if enab
 
 * 爆发提醒：狂暴、急速射击和狂野怒火可分别开启或关闭。可设置技能就绪时发光。
 * 毒蛇钉刺监控：使用独立图标。可设置无需补放时保留灰色图标、需要补放时发光，以及预计存活时间下限（秒）。「无法估算存活时间时参考开怪血量」默认开启，可设置开怪血量下限。开启后，团本首领以及等级显示为骷髅的精英和稀有精英（如十人团本首领），在掉血数据不足以估算存活时间时，也会提醒补放。此时目标血量低于 5% 则不提醒，刚选中目标或刚开怪时除外。无法读取目标最大生命值时，有明确等级的精英和稀有精英仅在开怪时提醒，普通怪不按开怪血量提醒。也可选择跳过元素生物。同时运行旧插件 Serpent Sting Hint 时，内置监控暂停。
-* 团本补蓝提醒：特效法力药水和符文（恶魔符文或黑暗符文）各有一个开关。可设置两种符文都有时的优先顺序。符文最低生命值比例可设为 70% 至 100%，默认 80%。仅在团本首领战中提醒，五人副本和野外不提醒。
+* 在「补给」分别设置法力药水和符文。默认只在团本首领战提醒，可改为所有战斗。两种符文都可用时，按设置选择恶魔符文或黑暗符文。生命比例默认 80%，可调至 70% 至 100%，同时至少需要 2000 点生命。
 * 强化追踪提醒：提示当前目标所需的追踪。
 * 强击光环提醒：默认开启。已学习强击光环但身上没有该光环时，默认显示发光图标。默认战斗内外提醒，脱战休息时不提醒。可独立开关发光。在统一布局中跟随主技能，在独立布局中可单独拖动。
 
