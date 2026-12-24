@@ -78,7 +78,7 @@ ns.RegisterModule("MAGE","Policy",function()
                         and x.effects.clear) then return x.save end
             end
             if arc and key=="ArcaneWrath" and not direct and proof.kind=="wait"
-                and not proof.intent and (not proof.seconds or proof.seconds>.25) then
+                and not proof.pending and not proof.intent and (not proof.seconds or proof.seconds>.25) then
                 return "cooldown"
             end
             if not direct then

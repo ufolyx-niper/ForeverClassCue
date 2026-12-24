@@ -22,7 +22,7 @@ Basic Mage suggestions and cast previews ignore movement, so you choose when to 
 
 Arcane suggestions follow your Arcane Blast stacks and normally favour Frostbolt at the stack cap. If the game does not provide the stack count, the addon makes a cautious estimate from your own confirmed Arcane Blast casts. A known stack window lasts 18 seconds from the first stack, and later casts do not extend it. If stacks were already in progress and the first one was not seen, the estimate can stay cautious until 18 seconds after your last successful Arcane Blast. It may differ from your actual stacks, is never displayed as a real stack count and is never used to infer mana.
 
-Missile Barrage has its own separate cue and never calls for interrupting a cast. If a cooldown is hidden, the addon waits until the spell is verified as ready before suggesting it.
+Missile Barrage has its own separate cue and never calls for interrupting a cast. If Arcane Wrath cooldown timing is hidden, the addon does not assume the spell will be ready by the end of your cast. A grey waiting icon may acknowledge a key press, but it does not mean the spell is ready.
 
 To edit the Hunter layout, type /fcc and select 外观 > 编辑布局. Hunter uses this menu instead of /fcc edit.
 
@@ -46,7 +46,7 @@ Combat diagnostic recording is on by default and saved locally on your computer.
 
 连续施法时，两个预告都成立才短暂确认变化，避免冷却读数交接时来回跳。换目标、原技能失效、有当前可按动作时立即重判。法师单体循环和读条预告不随移动切换。您自行选择停步和位移时机。远程群体选点和唤醒仍要求站定。
 
-奥法先看奥术愤怒，再看奥冲。学会奥冲后，奥怒还要等几秒时不会提前占住主位。冷却时间受限时，需等游戏确认就绪。首层奥冲开始计时，持续 18 秒，后续奥冲不续时。四层或正在读第四发时，通常用寒冰箭填充。若当前一发确认免费且满足节能施法等条件，仍可提示奥冲。
+奥法先看奥术愤怒，再看奥冲。学会奥冲后，奥怒还要等几秒时不会提前占住主位。按键后可短暂显示灰色等待，表示已发出请求，不能据此判断技能已就绪。冷却时间受限时，需等游戏确认就绪。首层奥冲开始计时，持续 18 秒，后续奥冲不续时。四层或正在读第四发时，通常用寒冰箭填充。若当前一发确认免费且满足节能施法等条件，仍可提示奥冲。
 
 战斗中读不到层数时，插件用本人成功施放的奥冲次数安排下一招。若中途开始记录，没有可靠起点，可能保守到末次成功后约 18 秒。漏记或延迟可能使计划与真实层数不同。估算不显示为实际层数，也不用来判断剩余法力。飞弹连射单独提示，无需打断当前读条。
 
