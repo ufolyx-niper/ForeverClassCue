@@ -208,14 +208,15 @@ function n.BuildLiveSettings(a)
                 local basic=key=="gem" or key=="runes" or key=="bottle" or key=="evo"
                 if key=="gemPrep" then
                     local row=supply.row(40)
-                    local button=S.Button(row,"详细设置",156,function()
+                    local button
+                    button=S.Button(row,"详细设置",156,function()
                         expanded=not expanded
                         S.CloseDropdowns()
-                        n.RefreshOptions()
+                        button:SetText(expanded and "收起详细设置" or "详细设置")
+                        pages[3].layout()
                     end)
                     button:SetPoint("LEFT",12,0)
                     controls.supplyDetails=button
-                    refresh[#refresh+1]=function()button:SetText(expanded and "收起详细设置" or "详细设置")end
                 end
                 option(supply,o,function()
                     local d=n.db
