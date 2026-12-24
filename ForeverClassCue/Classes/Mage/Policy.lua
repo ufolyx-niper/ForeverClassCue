@@ -74,9 +74,16 @@ ns.RegisterModule("MAGE","Policy",function()
             elseif x.moving~=false then return "moving" end
             if key=="ArcaneBlast" then
                 local stacks=x.effects.charge
-                if stacks and stacks.count and stacks.count>=4 then
+                local casting=x.ticket and x.ticket.reading
+                local nextStack=casting and M.byID[casting.id]=="ArcaneBlast"
+                local count=stacks and stacks.count
+                local reason=x.chargeState=="unknown" and "unknown"
+                    or x.waitCharge and "settling"
+                    or count and count>=4 and "cap"
+                    or count and count>=3 and nextStack and "fourth"
+                if reason then
                     if not (direct and v.free and v.synced and r.cost==0 and r.conditional==false
-                        and x.effects.clear) then return "cap" end
+                        and x.effects.clear) then x.arcReason=reason;return reason end
                 end
             end
             if not direct then
@@ -96,6 +103,11 @@ ns.RegisterModule("MAGE","Policy",function()
         list(common)
         if not q.winner then offer("FireBlast") end
         if not q.winner then offer("IceLance") end
-        return ns.Forecast.choose(q)
+        local id,advice=ns.Forecast.choose(q)
+        if x.role=="arcane" and (id or advice) then
+            if id==x.book.Frostbolt and id then x.arcReason=x.arcReason or "fallback"
+            elseif id==x.book.ArcaneBlast and id then x.arcReason="build" end
+        end
+        return id,advice
     end
 end)

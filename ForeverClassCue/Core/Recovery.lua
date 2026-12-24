@@ -47,19 +47,8 @@ ns.Supply=supply
 function supply.reset(s)
     s.potion,s.rune,s.untilTime=nil,nil,nil
 end
-function supply.options(maximum,potions,runes,first,item)
-    local pot=potions and maximum>=supply.large and item(supply.potion)
-    local selected
-    if runes then
-        local other=first==supply.dark and supply.demon or supply.dark
-        local a,blockedA=item(first)
-        local b,blockedB=item(other)
-        if not blockedA and not blockedB then selected=a and first or b and other or nil end
-    end
-    return pot,selected
-end
 function supply.settling(s,now,pot,rune)
-    if (s.potion and not pot) or (s.rune and rune~=s.rune) then s.untilTime=now+.8 end
+    if (s.potion and s.potion~=pot) or (s.rune and rune~=s.rune) then s.untilTime=now+.8 end
     s.potion,s.rune=pot,rune
     return s.untilTime and now<s.untilTime
 end
@@ -71,18 +60,18 @@ end
 -- Unknown inventory/cooldown or a reserved usable sibling vetoes this
 -- group only. Ordering and allowed purposes belong to the caller.
 function supply.group(members,allowed,item)
-    local pick
+    local picks={}
     for _,row in ipairs(members) do
         local ready,blocked=item(row[1],true)
         if blocked then return nil,"blocked" end
         if ready and allowed[row[2]] then
             if row[2]=="reserve" then return nil,"held" end
-            if not pick and row[3]~=false then
-                pick={id=row[1],purpose=row[2],minimum=row[3] or supply.minimum}
+            if row[3]~=false then
+                picks[#picks+1]={id=row[1],purpose=row[2],minimum=row[3] or supply.minimum}
             end
         end
     end
-    return pick,pick and pick.purpose or "none"
+    return picks[1],picks[1] and picks[1].purpose or "none",picks
 end
 
 -- Two mutually exclusive deficit intervals, usable with native curves.

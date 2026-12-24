@@ -400,7 +400,7 @@ function n.BuildTrace(pg,add,updates)
         clear:SetText(R.armed() and "确认清空" or "清空记录")
         S.SetEnabled(mark,R.on())
     end
-    add(c,"当前记录状态见上方。保留角色上次选择，记录仅保存在本机，满后覆盖最早的内容。")
+    add(c,"默认开启。关闭后不再自动开启。记录只保存在本机，满 3600 条后覆盖最早的内容。")
     add(c,"遇到异常可输入 /fcc trace mark。脱战后 /reload 写入本角色存档。")
     add(c,"记录包含技能编号、目标切换、施法结果和推荐依据。游戏控制的图标只能记录显示请求。")
 end

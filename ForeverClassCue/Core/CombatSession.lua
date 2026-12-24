@@ -34,7 +34,8 @@ function C.new(spec)
         end
     end
     local parallel=spec.capabilities and spec.capabilities.parallel
-    return setmetatable({cadence=spec.capabilities and spec.capabilities.cadence,recheck=parallel and parallel.recheck,continuity=spec.continuity,during=spec.global and spec.global.during,canForecast=spec.forecast==true,perSpell=spec.perSpell==true and spec.allowedPower,byID=ids,timers=spec.timers,ignore=spec.ignore or {},accept=spec.accept,recovery=spec.recovery or {},
+    return setmetatable({supplyEffects=spec.supplyEffects,supplyObserved=spec.supplyObserved,
+        cadence=spec.capabilities and spec.capabilities.cadence,recheck=parallel and parallel.recheck,continuity=spec.continuity,during=spec.global and spec.global.during,canForecast=spec.forecast==true,perSpell=spec.perSpell==true and spec.allowedPower,byID=ids,timers=spec.timers,ignore=spec.ignore or {},accept=spec.accept,recovery=spec.recovery or {},
         pending={},count=0,seen={},high=0,serial=0,paid={},dirty={},uncertain={},allDirty=1,
         version=1,frame=0,config=1,shape=1,target=1,revision=1,barrier=true},C)
 end
@@ -189,6 +190,13 @@ function C:event(e)
         return {kind=kind,id=e.id,request=ticket}
     end
     local key=e.item or logical(self,e.id)
+    if not key and self.supplyEffects and self.supplyEffects[e.id] and self.supplyObserved then
+        -- A known recovery effect with no class owner invalidates the
+        -- display sample only. It grants no payment or inventory receipt.
+        p.done=true
+        self.supplyObserved(e.now)
+        return nil,"supply"
+    end
     if not key then
         p.done=true;invalidate(self);return nil,"unregistered"
     end

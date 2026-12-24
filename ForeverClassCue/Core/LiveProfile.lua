@@ -59,6 +59,15 @@ function n.InstallLiveProfile(a)
         bounds.attackWidth,bounds.attackHeight,bounds.attackFont={80,400},{3,40},{8,24}
         for _,key in ipairs(extension) do attack[key]=true end
     end
+    if class=="DRUID" or class=="PALADIN" then
+        if not base then
+            base={}
+            for k in pairs(def) do base[#base+1]=k end
+            table.sort(base)
+        end
+        def.supplyMode="off"
+        values.supplyMode={off=true,raid=true,all=true,raidRune=true,allRune=true}
+    end
     for key in pairs(def) do keys[#keys+1]=key end
     table.sort(keys)
     local extra={}

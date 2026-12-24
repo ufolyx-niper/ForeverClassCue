@@ -104,7 +104,7 @@ end
 -- Apply the same positioning lock in the widget and write path.
 local reminderFields={enabled=true,cooldowns=true,visibility=true,cueLabels=true,joint=true,
     burstGlow=true,hawkBars=true,swingBar=true,mainHandLook=true,swingCombat=true,prepPanel=true,
-    manaPotion=true,manaRune=true,stingIdle=true}
+    manaPotion=true,manaRune=true,allFights=true,stingIdle=true}
 function ns.IsReminderField(key)
     if not key then return false end
     if reminderFields[key] then return true end

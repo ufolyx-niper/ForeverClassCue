@@ -193,22 +193,58 @@ function n.BuildLiveSettings(a)
         for _,def in ipairs(n.Watch.list()) do
             if def[4] then mapped[def[4]]=def[1] end
         end
-        local area,supply
+        local area,supply,expanded
         if n.active=="MAGE" then
             area=pages[1].section("群体循环")
             supply=pages[3].section("补给")
+            local scope=addNote(supply,"",nil,nil,2)
+            refresh[#refresh+1]=function()
+                scope:SetText((n.db.allFights and "所有战斗" or "仅团本首领战").."提醒药水和符文。宝石可在所有战斗中提醒。")
+            end
         end
         for _,o in ipairs(a.options) do
-            if n.active=="SHAMAN" and o.key=="items" then
+            if supply and o.section=="supply" then
+                local key=o.key
+                local basic=key=="gem" or key=="runes" or key=="bottle" or key=="evo"
+                if key=="gemPrep" then
+                    local row=supply.row(40)
+                    local button=S.Button(row,"详细设置",156,function()
+                        expanded=not expanded
+                        S.CloseDropdowns()
+                        n.RefreshOptions()
+                    end)
+                    button:SetPoint("LEFT",12,0)
+                    controls.supplyDetails=button
+                    refresh[#refresh+1]=function()button:SetText(expanded and "收起详细设置" or "详细设置")end
+                end
+                option(supply,o,function()
+                    local d=n.db
+                    if basic then return true end
+                    if not expanded then return false end
+                    if key=="preferRune" then return d.runes and d.gem end
+                    if key=="gemFirst" then return d.bottle and d.gem end
+                    if key=="runeFloor" then return d.runes end
+                    if key=="reserveStone" then return d.runes or d.gem end
+                    if key=="allFights" then return d.runes or d.bottle end
+                    return true
+                end)
+            elseif n.active=="SHAMAN" and o.key=="items" then
                 addNote(detail,"本版暂不提示萨满药水与符文。")
             elseif not mapped[o.key] or o.choices then
-                option(o.section=="area" and area or o.section=="supply" and supply or basics[o.key] and c or detail,o)
+                option(o.section=="area" and area or basics[o.key] and c or detail,o)
             end
+        end
+        if n.defaults.supplyMode then
+            local card=pages[3].section("补给")
+            option(card,{key="supplyMode",label="用法力格显示补给",choices={
+                {"off","只显示资源"},{"raid","团本首领 · 药水"},{"raidRune","团本首领 · 药水和符文"},
+                {"all","所有战斗 · 药水"},{"allRune","所有战斗 · 药水和符文"}}})
+            addNote(card,(n.active=="DRUID" and "仅人形和枭兽形态。需开启状态显示。" or "需在监控页开启法力。")..
+                "战斗中用补给提醒替代法力数值。符文要求生命至少 80% 且不低于 2000。")
         end
         addNote(c,tips[n.active])
         if n.active=="MAGE" then
             addNote(area,"蓝色近身、正面、选点均须自行确认范围与控怪。自动优先检测近身，位置不明用 /fcc area near 或 far 确认 8 秒，/fcc area cancel 撤销。/fcc toggle 或单体锁按键切换，离战复原。")
-            addNote(supply,"右格默认先大蓝，同组先宝石再符文。符文另需至少 2000 生命。下排唤醒由你决定时机。旧布局位置已占用时，请在监控与布局调整。")
             addNote(detail,"在「循环」选择自动、奥术、火焰、冰霜或霜火。霜火需要手选，选回自动后按天赋判断。")
             addNote(detail,"在「监控与布局」移动触发格或关闭高亮。寒冰指看冰枪，升温三层看炎爆，连射看飞弹。高亮只提示触发，不会抢换正在连按的技能。")
             local links=detail.row(40)
@@ -296,6 +332,7 @@ function n.BuildLiveSettings(a)
         if not win or not win:IsShown() or n.LayoutLockedByCombat() then return end
         for _,fn in ipairs(refresh) do fn() end
         pages[n.prepOnly and 1 or 2].layout()
+        if not n.prepOnly then pages[3].layout() end
     end
     S.afterChange=n.RefreshOptions
     function n.OpenOptions()

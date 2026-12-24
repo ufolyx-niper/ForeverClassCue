@@ -12,7 +12,7 @@ local changes={PLAYER_TARGET_CHANGED="target",UPDATE_SHAPESHIFT_FORM="shape",
     ACTIVE_TALENT_GROUP_CHANGED="page",PLAYER_TALENT_UPDATE="book",SPELLS_CHANGED="book",
     PLAYER_ENTERING_WORLD="world",PLAYER_EQUIPMENT_CHANGED="equipment",
     PLAYER_DEAD="target",PLAYER_REGEN_ENABLED="target",PLAYER_REGEN_DISABLED="state",
-    SPELL_UPDATE_COOLDOWN="state",BAG_UPDATE_COOLDOWN="state"}
+    SPELL_UPDATE_COOLDOWN="state",BAG_UPDATE_COOLDOWN="state",BAG_UPDATE_DELAYED="state"}
 local unitEvents={UNIT_POWER_UPDATE="state",UNIT_MAXPOWER="state",UNIT_DISPLAYPOWER="shape",
     UNIT_AURA="state",UNIT_SPELLCAST_STOP="state",UNIT_SPELLCAST_CHANNEL_START="state",
     UNIT_SPELLCAST_CHANNEL_UPDATE="state",UNIT_SPELLCAST_CHANNEL_STOP="state"}
@@ -139,6 +139,7 @@ local function onEvent(d,event,unit,a,b,c)
         if d.onForm then d.onForm(refresh==true) end
         return
     end
+    if event=="BAG_UPDATE_DELAYED" then ns.Supply.inventoryChanged() end
     if changes[event] then s:change(changes[event]);return end
     local who=ns.Clean(unit)
     if who==nil then s:change("unknown");return end

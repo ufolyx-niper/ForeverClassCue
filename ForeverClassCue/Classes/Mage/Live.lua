@@ -15,14 +15,16 @@ ns.RegisterModule("MAGE","Live",function()
     option("areaMode","群体打法","single",{{"single","单体"},{"auto","自动"},{"far","远程群体"},{"near","近身群体"}},"area")
     option("areaMin","最少交战目标",3,{{2,"2 个"},{3,"3 个"},{4,"4 个"},{6,"6 个及以上"}},"area")
     option("areaControl","近身时考虑冰锥术和冲击波",false,nil,"area")
-    option("gem","战斗中提醒法力宝石",true)
+    option("bottle","法力药水",true)
+    option("gem","法力宝石",true)
+    option("runes","恶魔符文和黑暗符文",false)
+    option("evo","法力不高于 20% 时提醒唤醒",true)
     option("gemPrep","副本脱战检查宝石",true)
     option("reserveStone","保留可用治疗石的共享冷却",true)
-    option("bottle","团本首领战提醒特效法力药水",true)
-    option("gemFirst","同时满足时优先宝石",false)
-    option("runes","团本首领战提醒符文",false)
-    A.options[#A.options+1]={key="runeFloor",label="符文最低生命比例",default=80,min=70,max=100,fmt="%d%%",section="supply",extra=true}
-    option("evo","法力不高于 20% 时提醒唤醒",true)
+    option("gemFirst","药水和宝石都可用时先用宝石",false)
+    option("preferRune","宝石和符文都可用时先用符文",false)
+    option("allFights","所有战斗都提醒药水与符文",false)
+    A.options[#A.options+1]={key="runeFloor",label="使用符文所需生命比例（至少 2000 生命）",default=80,min=70,max=100,fmt="%d%%",section="supply",extra=true}
     local api,S=ns.ReadAPI,ns.Supply
     local learned=api.Learned
     local window=ns.CueCore.targetWindow({2,3,4,6},2,.5)
@@ -138,19 +140,21 @@ ns.RegisterModule("MAGE","Live",function()
         end
     end
     local function supplies(st,v,x,cfg,out)
-        if not x.control or x.casting then return end
+        if not x.control then return end
         if x.combat==false then
-            if cfg.gemPrep and not ns.LayoutLockedByCombat() and call(IsMounted)==false and api.Call(UnitOnTaxi,"player")==false then
+            if not x.casting and cfg.gemPrep and not ns.LayoutLockedByCombat() and call(IsMounted)==false and api.Call(UnitOnTaxi,"player")==false then
                 out.right=prepare()
             end
             return
         end
         if x.combat~=true then return end
+        if st.supplyUntil and v.now<st.supplyUntil then x.supply="settle";return end
         local p=v.synced and v.power
-        local maximum=p and p.limit or v.limited and api.SupplyNumber(call(UnitPowerMax,"player",0))
+        local maximum=p and p.limit or api.SupplyNumber(call(UnitPowerMax,"player",0))
         if not maximum or maximum<=0 then x.supply="unknown";return end
-        local current=p and p.value or nil
-        if cfg.evo and x.moving==false and (not st.bag.untilTime or v.now>=st.bag.untilTime) then
+        local current=p and p.value or api.SupplyNumber(call(UnitPower,"player",0))
+        if current and current>maximum then return end
+        if cfg.evo and not x.casting and x.moving==false and (not st.bag.untilTime or v.now>=st.bag.untilTime) then
             local id=x.book.Evocation
             local r=x.rows[id]
             local valid=v.free and v.gcdClear and v.spells[id] and v.spells[id].ready and v.spells[id].through==v.serial
@@ -160,18 +164,11 @@ ns.RegisterModule("MAGE","Live",function()
                 out.bottom1={kind="present",id=id,label="唤醒",band=not current and need or nil,maximum=maximum}
             end
         end
-        local boss=(cfg.bottle or cfg.runes) and api.RaidBoss()
-        local pot=boss and cfg.bottle and maximum>=S.large and api.SupplyItem(S.potion,true)
-        local pick,why
-        if cfg.gem or boss and cfg.runes then
-            pick,why=S.group(M.group,{gem=cfg.gem,rune=boss and cfg.runes,reserve=cfg.reserveStone},api.SupplyItem)
-        end
-        if S.settling(st.bag,v.now,pot,pick and pick.id) then x.supply="settle";return end
-        local bottle=pot and {id=S.potion,minimum=S.large,purpose="potion"} or nil
-        local a,b=bottle,pick
-        if pick and pick.purpose=="gem" and cfg.gemFirst then a,b=pick,bottle end
-        local bands=S.bands(maximum,a,b)
-        x.supply=(pot and "p" or "")..(why or "off")
+        local use=cfg.allFights or (cfg.bottle or cfg.runes) and api.RaidBoss()
+        local bands
+        bands,x.supply=S.choose(st.bag,v.now,maximum,{potion=use and cfg.bottle,
+            gem=cfg.gem,rune=use and cfg.runes,reserve=cfg.reserveStone,
+            gemFirst=cfg.gemFirst,preferRune=cfg.preferRune,floor=cfg.runeFloor})
         if bands then
             out.right={kind="bands",bands=bands,current=current,maximum=maximum,floor=cfg.runeFloor}
         end
@@ -186,6 +183,10 @@ ns.RegisterModule("MAGE","Live",function()
         end
         function spec.accept(e)
             local k=M.byID[e.id]
+            if k=="ArcaneBlast" and st.lastCharge and st.lastCharge>=3 then
+                -- The success and its aura can arrive in either order.
+                st.waitCharge=true
+            end
             if k=="Flamestrike" then st.groundUntil=e.now+8;st.opened=true end
             if k=="Replenish" or k=="Evocation" then
                 st.bag={untilTime=e.now+.8}
@@ -208,7 +209,7 @@ ns.RegisterModule("MAGE","Live",function()
     function A.scan(st,config,revision,read)
         forget(st)
         local book,_,unknown=ns.CueCore.confirmed(M.ranks,learned)
-        if st.config~=config then st.history=ns.EffectHistory() end
+        if st.config~=config then st.history=ns.EffectHistory();st.waitCharge,st.lastCharge=nil,nil end
         st.instant=nil
         local ranks=ns.ReadAPI.TalentRanks({[11078]=2})
         st.modifiers=ranks and {improvedFireBlast=ranks[11078]}
@@ -256,6 +257,9 @@ ns.RegisterModule("MAGE","Live",function()
             end
             if key=="charge" then
                 local count=x.effects.charge and x.effects.charge.count
+                if why=="absent" or (count and count~=3) then st.waitCharge=nil end
+                st.lastCharge=count
+                x.waitCharge=st.waitCharge
                 x.chargeState=why=="absent" and "none" or (count and (count>=4 and "cap" or "partial")) or "unknown"
             end
         end
@@ -291,6 +295,16 @@ ns.RegisterModule("MAGE","Live",function()
         if not cfg.main or not x.enemy then ns.Forecast.reset(st);return out end
         x.flow=v.castIntent and "read" or v.castPreview and "budget"
             or x.channel and "channel" or x.casting and "unverified" or v.limited and "single" or "idle"
+        -- Observation only. The queued action is never inferred from a timer.
+        local buff=x.effects.barrage
+        if buff and not x.channel then
+            local reading=x.ticket.reading
+            local remain=reading and reading.finish and reading.finish/1000-v.now
+            if reading and M.byID[reading.id]~="ArcaneMissiles" and remain and remain>0 then
+                x.missile=buff.left and buff.left>remain and "after" or "short"
+            elseif not x.casting and v.free and v.gcdClear then x.missile="idle"
+            else x.missile="watch" end
+        end
         local id,advice=M.choose(st,v,x)
         if id then out.main={id=id,kind="action",label=M.labels[M.byID[id]]} end
         ns.Forecast.present(out,advice)

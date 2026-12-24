@@ -4,6 +4,7 @@ select(2,...).RegisterModule("HUNTER","Mana",function(...)
 local _,ns=...
 local POTION,DEMON,DARK=ns.Supply.potion,ns.Supply.demon,ns.Supply.dark
 local driver,anchor,bottle,rune,health
+local bottles={}
 local encounter
 local gate=ns.Supply
 local state={}
@@ -28,7 +29,7 @@ local function Paint(f,id)
         local texture=Read(C_Item and C_Item.GetItemIconByID,id)
         if not texture then return false end
         f.art:SetTexture(texture);f.item=id
-        f.label:SetText(id==POTION and "|cff80dfff大蓝|r" or id==DEMON and "|cffffbf70恶魔|r" or "|cffffbf70黑暗|r")
+        f.label:SetText(id~=DEMON and id~=DARK and "|cff80dfff蓝瓶|r" or id==DEMON and "|cffffbf70恶魔|r" or "|cffffbf70黑暗|r")
     end
     f.label:SetShown(ns.db.cueLabels)
     return true
@@ -39,13 +40,17 @@ end
 local function Create()
     anchor=CreateFrame("Frame",nil,UIParent);anchor:EnableMouse(false);anchor:SetClampedToScreen(true);anchor:Hide()
     bottle=Icon(anchor);health=Layer(anchor);rune=Icon(health)
-    ns.Watch.edge(bottle,"mana");ns.Watch.edge(rune,"mana")
+    bottles[1]=bottle
+    for i=2,#ns.SupplyData.potions do bottles[i]=Icon(anchor);bottles[i]:Hide() end
+    for _,f in ipairs(bottles) do ns.Watch.edge(f,"mana") end
+    ns.Watch.edge(rune,"mana")
     ns.manaAnchor=anchor;ns.manaBottle=bottle;ns.manaRune=rune;ns.manaHealth=health
     driver=CreateFrame("Frame",nil,UIParent)
-    for _,name in ipairs({"ENCOUNTER_START","ENCOUNTER_END","PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD"}) do
+    for _,name in ipairs({"ENCOUNTER_START","ENCOUNTER_END","PLAYER_ENTERING_WORLD","PLAYER_LEAVING_WORLD","BAG_UPDATE_DELAYED"}) do
         pcall(driver.RegisterEvent,driver,name)
     end
     driver:SetScript("OnEvent",function(_,event)
+        if ns.Clean(event)=="BAG_UPDATE_DELAYED" then gate.inventoryChanged();return end
         encounter=ns.Clean(event)=="ENCOUNTER_START"
         Reset();anchor:Hide()
     end)
@@ -60,7 +65,8 @@ local function Layout(db,preview)
     if ns.cue then
         if anchor.cueLayout==ns.cue and anchor.cuePreview==preview then return end
         anchor.cueLayout=ns.cue;anchor.cuePreview=preview
-        for _,f in ipairs({bottle,rune}) do
+        for i=0,#bottles do
+            local f=bottles[i] or rune
             local font=f.label:GetFont()
             if font then f.label:SetFont(font,ns.FitFont(12),"OUTLINE") end
         end
@@ -102,6 +108,8 @@ local function Update()
     end
     Layout(db,preview)
     local first=db.runeFirst=="dark" and DARK or DEMON
+    for _,f in ipairs(bottles) do f:Hide() end
+    health:Hide()
     if preview then
         health:SetAlpha(1);rune:SetAlpha(1);bottle:SetAlpha(1)
         bottle:SetShown(db.manaPotion and Paint(bottle,POTION))
@@ -109,32 +117,33 @@ local function Update()
         anchor:Show();status="预览";return
     end
     if Read(UnitAffectingCombat,"player")~=true or Read(UnitIsDeadOrGhost,"player")~=false
-        or Read(UnitIsFeignDeath,"player")==true or not ns.ReadAPI.RaidBoss(encounter) then
+        or Read(UnitIsFeignDeath,"player")==true or not db.allFights and not ns.ReadAPI.RaidBoss(encounter) then
         Reset();anchor:Hide();status="未确认处于团本首领战";return
     end
     local maximum=Number(Read(UnitPowerMax,"player",0))
-    if not maximum or maximum<gate.minimum or not C_Item then anchor:Hide();status="法力上限或物品接口不可用";return end
+    if not maximum or maximum<=0 or not C_Item then anchor:Hide();status="法力上限或物品接口不可用";return end
     local current=Number(Read(UnitPower,"player",0))
     if current and current>maximum then anchor:Hide();status="等待法力同步";return end
-    local pot,selected=gate.options(maximum,db.manaPotion,db.manaRune,first,ns.ReadAPI.SupplyItem)
     local now=Number(Read(GetTime))
     if not now then anchor:Hide();status="时间不可读";return end
-    if gate.settling(state,now,pot,selected) then anchor:Hide();status="等待物品和法力同步";return end
-    pot=pot and Paint(bottle,POTION)
-    if pot then ns.DrawManaBand(bottle,current,maximum,gate.large) end
-    bottle:SetShown(pot==true)
-    local canRune=false
-    if selected and Paint(rune,selected) then
-        local ok,allowed=pcall(ns.DrawHealthGate,health,db.runeHealth)
-        if ok and allowed then
-            ns.DrawManaBand(rune,current,maximum,gate.minimum,pot and gate.large or nil)
-            canRune=true
+    local rows,why=gate.choose(state,now,maximum,{potion=db.manaPotion,rune=db.manaRune,
+        first=first,floor=db.runeHealth})
+    local count=0
+    for _,row in ipairs(rows or {}) do
+        if row.purpose=="potion" then
+            count=count+1
+            local f=bottles[count]
+            if Paint(f,row.id) then
+                ns.DrawManaBand(f,current,maximum,row.minimum,row.limit)
+                f:Show()
+            end
+        elseif Paint(rune,row.id) and ns.DrawHealthGate(health,db.runeHealth) then
+            ns.DrawManaBand(rune,current,maximum,row.minimum,row.limit)
+            health:Show()
         end
     end
-    health:SetShown(canRune)
-    anchor:SetShown(pot==true or canRune)
-    status=(pot and "大蓝可用" or "大蓝未就绪或不可读").." / "..(canRune and "符文按血量筛选" or "符文未就绪或不可读")
-        ..(current and " / 按缺蓝量显示" or " / 原生法力筛选")
+    anchor:SetShown(rows~=nil)
+    status=why=="settle" and "等待物品和法力同步" or rows and "按缺蓝量和生命值显示" or "暂无可用补给"
 end
 function ns.RefreshMana()
     if not pcall(Update) then

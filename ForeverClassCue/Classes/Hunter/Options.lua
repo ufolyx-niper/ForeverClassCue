@@ -463,13 +463,13 @@ local function buildReminders(pg)
     addNote(cd,"平射条的白线标出停步位置。灰蓝色可移动，黄色需站定，红色表示移动延误，灰色表示尚未射出。提示音只在战斗中播放。")
     addNote(cd,"统一布局中雄鹰条跟随主技能，两条攻击计时一起拖动。粗细小于文字时，文字显示在条的下方。")
 
-    cd=pg.section("团本补蓝")
+    cd=pg.section("补给")
     local runeOn=function() return ns.db.manaRune==true end
-    addToggle(cd,"manaPotion","特效法力药水")
+    addToggle(cd,"manaPotion","法力药水")
     addToggle(cd,"manaRune","恶魔符文或黑暗符文")
     addDropdown(cd,"runeFirst","两种符文都有时优先",false,runeOn)
     addSlider(cd,"runeHealth","符文最低生命值比例",70,100,"%d%%",false,runeOn)
-    addNote(cd,"仅在团本首领战中提醒。")
+    addToggle(cd,"allFights","所有战斗都提醒（关闭时仅团本首领战）",false,function() return ns.db.manaPotion or ns.db.manaRune end)
 
 end
 

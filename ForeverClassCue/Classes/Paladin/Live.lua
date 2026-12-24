@@ -573,6 +573,7 @@ ns.RegisterModule("PALADIN", "Live", function()
             st.last={target=t.target,page=s.page,now=v.now,role=result.role,relation=x.relation,npc=ctx.npc}
         end
         local out=render(st,x,result,v,opt)
+        ns.Supply.resource(st,v,cfg,out,opt.mana and ctx.base.controlled==false)
         local k=s.known.HolyStrike
         local row=k and x.spells[k]
         local hit=not k and "未确认已学" or not row and "未查" or row.oom==true and "缺蓝"

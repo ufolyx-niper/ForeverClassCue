@@ -253,6 +253,10 @@ function n.StartLive(adapter)
         if ready or n.liveFault or n.LayoutLockedByCombat() then return end
         state,spec=adapter.create()
         assert(spec.class==n.active)
+        if spec.class=="MAGE" or spec.class=="DRUID" or spec.class=="PALADIN" then
+            spec.supplyEffects=n.SupplyData.effects
+            spec.supplyObserved=function(at) state.supplyUntil=at+.8 end
+        end
         driver=n.CombatDriver.new(spec)
         if driver.session.cadence then
             driver.wake=function(reason)
@@ -345,6 +349,7 @@ local function Opacity(f,color)
     f:SetAlpha(alpha)
 end
 function n.DrawManaBand(f,current,maximum,minimum,limit)
+    if not maximum or maximum<=0 or minimum>maximum then f:SetAlpha(0);return end
     if current then
         local missing=maximum-current
         f:SetAlpha((missing>=minimum and (not limit or missing<limit)) and 1 or 0)

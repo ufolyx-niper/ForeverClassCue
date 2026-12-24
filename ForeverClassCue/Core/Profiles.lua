@@ -275,6 +275,10 @@ function P.Export()
         if not extra then return end
         base=table.concat({"FCC6",ns.db.prepAuto and "1" or "0",extra,base},"~")
     end
+    if ns.defaults.supplyMode and ns.db.supplyMode~="off" then
+        base="FCC7~"..ns.db.supplyMode.."~"..base
+    end
+    if adapter.class=="HUNTER" and ns.db.allFights then base="FCC7~1~"..base end
     if #base<=8192 then return base end
 end
 local function readFields(body,keys,data)
@@ -301,6 +305,17 @@ local function parse(text)
     if type(text)~="string" or #text>8192 then return end
     text=text:match("^%s*(.-)%s*$")
     local data={}
+    if ns.defaults.supplyMode then
+        data.supplyMode="off"
+        if text:sub(1,5)=="FCC7~" then
+            local mode,inner=text:match("^FCC7~(%a+)~(.+)$")
+            if not inner or mode=="off" or not adapter.valid("supplyMode",mode) then return end
+            data.supplyMode,text=mode,inner
+        end
+    elseif adapter.class=="HUNTER" then
+        data.allFights=text:sub(1,7)=="FCC7~1~"
+        if data.allFights then text=text:sub(8) end
+    end
     local geometry,auto
     if text:sub(1,5)=="FCC6~" then
         local flag,extra,inner=text:match("^FCC6~([01])~([^~]+)~(.+)$")
@@ -325,7 +340,18 @@ local function parse(text)
     local explicit=text:sub(1,5)=="FCC3~"
     if explicit then
         local extra,inner=text:match("^FCC3~([^~]+)~(.+)$")
-        if not inner or not adapter.extension or not readFields(extra,adapter.extension,data) then return end
+        if not inner or not adapter.extension then return end
+        local keys=adapter.extension
+        -- 1.4.0 mage exports predate both supply preferences. Only accept
+        -- the exact legacy sequence, never a partially truncated new one.
+        if adapter.class=="MAGE" and not extra:find("allFights=",1,true) then
+            keys={}
+            for _,key in ipairs(adapter.extension) do
+                if key=="allFights" or key=="preferRune" then data[key]=ns.defaults[key]
+                else keys[#keys+1]=key end
+            end
+        end
+        if not readFields(extra,keys,data) then return end
         text=inner
     else
         for _,key in ipairs(adapter.extension or {}) do data[key]=ns.defaults[key] end

@@ -553,7 +553,7 @@ end
 function ns.ReadAPI.SupplyItem(id,strict)
     if not C_Item then return false,true end
     local count=Number(Read(C_Item.GetItemCount,id,false,false,false,false))
-    if count==0 then return false,false end
+    if count==0 then return false,false,true end
     if not count then return false,true end
     local ok,start,duration,enabled=pcall(C_Item.GetItemCooldown,id)
     if not ok or ns.Clean(enabled)~=true or ns.Clean(start)~=0 or ns.Clean(duration)~=0 then return false,true end

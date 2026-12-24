@@ -32,6 +32,12 @@ ns.RegisterModule("MAGE","Capabilities",function()
         names[row.key]=row.label
         all[#all+1]=row
     end
-    ns.Watch.register("MAGE",all)
+    ns.Watch.register("MAGE",all,function(cfg)
+        -- Retain persisted wire keys. Use the centre resource slot for
+        -- supply and move Heat to the side only in the default layout.
+        local a,b=cfg.right,cfg.top2
+        a.group,b.group=b.group,a.group
+        a.rank,b.rank=b.rank,a.rank
+    end)
     M.capabilities={castPlan=true,procs=M.monitors,positionHints=true,supplyBands=true,names=names,stackSlots={top1=true,top2=true,left=true},requireID=true,formRefresh=true,requireUnshifted=true,cycle=true,spellFacts=ns.SpellFacts}
 end)

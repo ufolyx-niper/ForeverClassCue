@@ -306,12 +306,14 @@ function n.BuildLiveHUD(a,state)
     -- Siblings of the regular cell, never consumers of its alpha.
     -- Keep health and mana on different frames so their masks compose.
     local bands={}
-    if a.capabilities and a.capabilities.supplyBands then
+    local supplySlot=a.capabilities and a.capabilities.supplyBands and "right"
+        or (n.active=="DRUID" or n.active=="PALADIN") and "top2"
+    if supplySlot then
         cells.bottom1.band=false
-        for i=1,2 do
+        for i=1,n.Supply.capacity do
             local gate=CreateFrame("Frame",nil,root)
-            gate:SetAllPoints(cells.right);gate:EnableMouse(false);gate:Hide()
-            local b=icon(gate,"right")
+            gate:SetAllPoints(cells[supplySlot]);gate:EnableMouse(false);gate:Hide()
+            local b=icon(gate,supplySlot)
             b.band,gate.band=false,false
             b:SetAllPoints(gate)
             bands[i]={gate=gate,cell=b}
@@ -325,7 +327,7 @@ function n.BuildLiveHUD(a,state)
         if row.purpose=="rune" then
             if not n.DrawHealthGate(gate,slot.floor) then return end
         else gate:SetAlpha(1) end
-        paint(b,{id=row.id,item=tex,kind="present",label=({rune="符文",gem="宝石",potion="大蓝"})[row.purpose]})
+        paint(b,{id=row.id,item=tex,kind="present",label=({rune="符文",gem="宝石",potion="蓝瓶"})[row.purpose]})
         n.DrawManaBand(b,slot.current,slot.maximum,row.minimum,row.limit)
         gate:Show()
     end
@@ -395,7 +397,7 @@ function n.BuildLiveHUD(a,state)
                     b.edge.Set(tints.placeholder)
                     n.liveMainGate="range"
                 else
-                    if k=="right" and slot and slot.kind=="bands" then
+                    if k==supplySlot and slot and slot.kind=="bands" then
                         clear(b)
                         for i,row in ipairs(slot.bands) do
                             local layer=bands[i]
@@ -460,7 +462,7 @@ function n.BuildLiveHUD(a,state)
                     layer.holder:ClearAllPoints()
                     layer.holder:SetPoint("CENTER",b,"CENTER")
                 end
-                if key=="right" then
+                if key==supplySlot then
                     for _,layer in ipairs(bands) do
                         local cell=layer.cell
                         cell.capacity=b.capacity

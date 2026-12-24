@@ -279,7 +279,7 @@ function A.collect(state,t,cfg,read)
     local opt=options(cfg)
     local u={frame=t.frame,target=t.target,through=t.serial,kind=relation()}
     local c={ticket=t,r=r,unit=u,cfg=opt,book=b,spells={},moving=read.moving(),
-        alive=o.alive==true,guid=identity()}
+        alive=o.alive==true,freeControl=o.controlled==false,guid=identity()}
     if opt and b and c.alive and expected then
         c.points=state.points
         local formRoute=r.form=="cat" and "cat" or bear(r.form) and "bear" or nil
@@ -463,6 +463,8 @@ function A.draw(state,v,c,cfg)
         out.reason=reasons.role
     else out.reason=reasons[decision.reason] end
     if c.cfg.status then statuses(out,c,v,decision) end
+    ns.Supply.resource(state,v,cfg,out,c.cfg.status and c.freeControl and r.kind==0
+        and (r.form=="human" or r.form=="moonkin"))
     ns.Forecast.present(out,decision.preview)
     if v.targetFresh and c.book and r.form and synced then
         state.last={target=v.target,config=v.config,shape=v.shape,form=r.form,role=c.role,

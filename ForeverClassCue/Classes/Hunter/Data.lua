@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 select(2,...).RegisterModule("HUNTER","Data",function(...)
 local _, ns = ...
-ns.version = "1.4.0"
+ns.version = "1.5.0"
 -- Rank order is explicit. Spell IDs are facts checked against WoWSims Forever
 -- 00fecd9c spell_data_auto_gen.go; never sort by ID or localized rank text.
 ns.spells = {
@@ -73,7 +73,7 @@ ns.defaults = {rangeAlert=true,rangeStyle="arrows",rangeSound=false,swingSound=f
     prepPanel=true,airCombat=true,airGlow=true,prepX=-245,prepY=-70,airSize=40,prepSize=34,
     checkCarrot=true,checkEmpty=true,checkOil=true,checkFlask=true,checkScorp=false,
     checkKings=true,checkWild=true,checkPack=true,foodKind="either",checkMongoose=true,checkFood=true,checkMight=true,checkAir=true,
-    aoeVolley=false,probe=false,manaPotion=true,manaRune=true,runeFirst="demon",runeHealth=80,manaSize=36,manaGap=10,spec="auto", targets=0, cooldowns=true,
+    aoeVolley=false,probe=false,manaPotion=true,manaRune=true,allFights=false,runeFirst="demon",runeHealth=80,manaSize=36,manaGap=10,spec="auto", targets=0, cooldowns=true,
     trackingReminder=true,trackingSize=28,trackingSide="right",previewNumbers=true,previewFontSize=22,
     mmSniper=true, enabled=true, locked=false, x=36, y=-80,
     mainSize=56,burstSize=32,burstSpacing=8,rowGap=12,iconLayoutVersion=1,

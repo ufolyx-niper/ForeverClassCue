@@ -3,7 +3,7 @@
 -- numbers enter the ring. The recommendation engine never reads it.
 local _,n=...
 -- Stamped by sync_docs. Metadata may still describe the preceding UI.
-n.version = "1.4.0"
+n.version = "1.5.0"
 local build=" build="..n.version
 local R={}
 n.Record=R
@@ -115,7 +115,7 @@ function R.start()
     else reset() end
     if type(db.choice)~="boolean" then db.choice=nil end
     local channel=A.Call(C_AddOns and C_AddOns.GetAddOnMetadata,"ForeverClassCue","X-FCC-Channel")
-    enabled=db.choice==true or (db.choice==nil and channel=="playtest")
+    enabled=db.choice==true or (db.choice==nil and (channel=="playtest" or channel=="release"))
     frame=CreateFrame("Frame")
     R.frame=frame
     if n.active=="PALADIN" then pcall(frame.RegisterEvent,frame,"SPELL_UPDATE_COOLDOWN") end
@@ -374,7 +374,9 @@ local function battle(v,c,o,read,state)
                 local hint=o.main and o.main.position
                 parts[#parts+1]="pack="..c.areaMode.."/"..(c.count or 0).."/"..(c.areaReason or "-").."/"..(hint or "-")
             end
-            if c.supply then parts[#parts+1]="bag="..c.supply end
+            if c.supply or c.arcReason or c.missile then
+                extra="bag="..(c.supply or "-").." arc="..(c.arcReason or "-").." missiles="..(c.missile or "-")
+            end
             if o.bottom1 then parts[#parts+1]="evo=request" end
             parts[#parts+1]="flow="..(c.flow or "-")
             parts[#parts+1]="charge="..(c.chargeState or "-")

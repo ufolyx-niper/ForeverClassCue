@@ -33,7 +33,7 @@ n.Watch.register("HUNTER",{
         preset="maintain",summary="缺少或快结束时提醒",emphasis="缺少且可补时"},
     {key="track",label="强化追踪",group=1,option="trackingReminder",window="target",
         preset="alert",summary="追踪不符时提醒",emphasis="追踪不符时"},
-    {key="mana",label="大蓝与符文",group=1,fixed="团本首领战",
+    {key="mana",label="药水与符文",group=1,fixed="按补给设置",
         preset="resource",summary="需要补蓝时提醒",emphasis="需要补蓝时"},
     {key="air",label="风之优雅",group=1,option="airCombat",glow="airGlow",fixed="团本战斗",
         preset="alert",summary="缺少风之优雅时提醒",emphasis="缺少时"},
