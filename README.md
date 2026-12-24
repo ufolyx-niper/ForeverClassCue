@@ -16,7 +16,7 @@ Type `/fcc` out of combat to open the settings, which are mainly in Simplified C
 
 九个职业都能使用食物和合剂提醒。猎人、萨满、圣骑士、德鲁伊和法师还有战斗提示。中央图标显示下一招，周围显示增益、减益、冷却和触发机会。目标和技能都由您手动选择。
 
-脱战后输入 `/fcc` 打开简体中文设置，输入 `/fcc edit` 调整布局。若已安装 HunterCue Forever，请停用旧插件，以免重复提示。
+脱战后输入 `/fcc` 打开简体中文设置。猎人从「外观」选择「编辑布局」，其他职业可输入 /fcc edit 调整布局。若已安装 HunterCue Forever，请停用旧插件，以免重复提示。
 
 [Release history · 版本记录](https://github.com/ufolyx-niper/ForeverClassCue/releases) · [Report an issue · 问题反馈](https://github.com/ufolyx-niper/ForeverClassCue/issues)
 
@@ -35,7 +35,15 @@ Some combat information cannot currently be read by addons, so cues may be missi
 
 Only your current class loads. You can select a profile for each character. Characters of different classes can use the same profile and share its position and scale, while class-specific settings and icon order stay separate.
 
-Forever Class Cue shows mana recovery cues for Hunters and Mages. Both classes have potion and rune cues, and Mages also have mana gem and Evocation cues. Potion cues appear on raid bosses by default, and an option extends them to all combat, including levelling. Paladins can replace the mana display with a potion cue or a combined potion and rune cue. Druids have the same option, which applies only in caster or Moonkin form. For Arcane Mages, the addon does not preview a paid Arcane Blast when stacks are unknown or at maximum, or while the fourth charge is being cast. Missile Barrage has its own separate cue, and no cue asks for a cast to be interrupted.
+Forever Class Cue shows mana recovery cues for Hunters and Mages. Both classes have potion and rune cues, and Mages also have mana gem and Evocation cues. Potion cues appear on raid bosses by default, and an option extends them to all combat, including levelling. Paladins can replace the mana display with a potion cue or a combined potion and rune cue. Druids have the same option, which applies only in caster or Moonkin form.
+
+Basic Mage suggestions and cast previews ignore movement, so you choose when to stop and cast. Ground-targeted area spells and Evocation still require you to stand still. The addon only plans casts and never casts for you.
+
+Arcane suggestions follow your Arcane Blast stacks and normally favour Frostbolt at the stack cap. If the game does not provide the stack count, the addon makes a cautious estimate from your own confirmed Arcane Blast casts. A known stack window lasts 18 seconds from the first stack, and later casts do not extend it. If stacks were already in progress and the first one was not seen, the estimate can stay cautious until 18 seconds after your last successful Arcane Blast. It may differ from your actual stacks, is never displayed as a real stack count and is never used to infer mana.
+
+Missile Barrage has its own separate cue and never calls for interrupting a cast. If a cooldown is hidden, the addon waits until the spell is verified as ready before suggesting it.
+
+To edit the Hunter layout, type /fcc and select 外观 > 编辑布局. Hunter uses this menu instead of /fcc edit.
 
 Combat diagnostic recording is on by default and saved locally on your computer. If you turn it off in /fcc, it stays off.
 
@@ -61,7 +69,11 @@ Combat diagnostic recording is on by default and saved locally on your computer.
 
 中央只提示基础循环。读条中确认下一招时，显示彩色图标和「下个」，即使关闭技能名也保留这两个字。金色方标才表示当前可按。灰色「等待」表示还在等冷却或确认。预告不能保证下一发的蓝量，也不代表客户端已经接受这次按键。飞弹引导中不催换招。
 
-连续施法时，两个预告都成立才短暂确认变化，避免冷却读数交接时来回跳。换目标、原技能失效、有当前可按动作时立即重判。奥法先看奥术愤怒，再看奥冲。奥冲层数读不到、已经满层或正在读第四发时，不预告下一发付费奥冲。确认节能且本次免费时仍可提示当前奥冲。奥术技能不合适时，优先用已学且可用的寒冰箭填充。
+连续施法时，两个预告都成立才短暂确认变化，避免冷却读数交接时来回跳。换目标、原技能失效、有当前可按动作时立即重判。法师单体循环和读条预告不随移动切换。您自行选择停步和位移时机。远程群体选点和唤醒仍要求站定。
+
+奥法先看奥术愤怒，再看奥冲。学会奥冲后，奥怒还要等几秒时不会提前占住主位。冷却时间受限时，需等游戏确认就绪。首层奥冲开始计时，持续 18 秒，后续奥冲不续时。四层或正在读第四发时，通常用寒冰箭填充。若当前一发确认免费且满足节能施法等条件，仍可提示奥冲。
+
+战斗中读不到层数时，插件用本人成功施放的奥冲次数安排下一招。若中途开始记录，没有可靠起点，可能保守到末次成功后约 18 秒。漏记或延迟可能使计划与真实层数不同。估算不显示为实际层数，也不用来判断剩余法力。飞弹连射单独提示，无需打断当前读条。
 
 默认布局上排显示寒冰指、法力补给和飞弹连射，侧面显示升温。升温达到三层时高亮。主位不会为了触发或积累升温换招。触发格只说明状态，不保证能施法。已经在连按时不用打断当前读条，留意触发剩余时间，自行决定下一发。气定、主动爆发和控制仍由玩家决定。
 
