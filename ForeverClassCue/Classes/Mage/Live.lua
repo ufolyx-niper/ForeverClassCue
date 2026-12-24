@@ -183,9 +183,12 @@ ns.RegisterModule("MAGE","Live",function()
         end
         function spec.accept(e)
             local k=M.byID[e.id]
-            if k=="ArcaneBlast" and st.lastCharge and st.lastCharge>=3 then
-                -- The success and its aura can arrive in either order.
-                st.waitCharge=true
+            if k=="ArcaneBlast" then
+                -- A three-stack aura may arrive just before the third success.
+                -- Only a matching cast can establish the earlier stack count.
+                local before=st.chargeTicket==e.request and st.chargeBefore or st.lastCharge
+                st.waitCharge=before and before>=3 and e.now+1 or nil
+                st.chargeTicket,st.chargeBefore=nil,nil
             end
             if k=="Flamestrike" then st.groundUntil=e.now+8;st.opened=true end
             if k=="Replenish" or k=="Evocation" then
@@ -209,7 +212,7 @@ ns.RegisterModule("MAGE","Live",function()
     function A.scan(st,config,revision,read)
         forget(st)
         local book,_,unknown=ns.CueCore.confirmed(M.ranks,learned)
-        if st.config~=config then st.history=ns.EffectHistory();st.waitCharge,st.lastCharge=nil,nil end
+        if st.config~=config then st.history=ns.EffectHistory();st.waitCharge,st.lastCharge,st.chargeTicket,st.chargeBefore=nil,nil,nil,nil end
         st.instant=nil
         local ranks=ns.ReadAPI.TalentRanks({[11078]=2})
         st.modifiers=ranks and {improvedFireBlast=ranks[11078]}
@@ -257,7 +260,13 @@ ns.RegisterModule("MAGE","Live",function()
             end
             if key=="charge" then
                 local count=x.effects.charge and x.effects.charge.count
-                if why=="absent" or (count and count~=3) then st.waitCharge=nil end
+                if why=="absent" or (count and count~=3)
+                    or (st.waitCharge and x.ticket.now>=st.waitCharge) then st.waitCharge=nil end
+                local reading=x.ticket.reading
+                if reading and reading.key and M.byID[reading.id]=="ArcaneBlast"
+                    and reading.key~=st.chargeTicket then
+                    st.chargeTicket,st.chargeBefore=reading.key,count
+                end
                 st.lastCharge=count
                 x.waitCharge=st.waitCharge
                 x.chargeState=why=="absent" and "none" or (count and (count>=4 and "cap" or "partial")) or "unknown"

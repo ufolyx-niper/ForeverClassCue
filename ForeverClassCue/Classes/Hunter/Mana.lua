@@ -80,7 +80,8 @@ local function Layout(db,preview)
         return
     end
     if anchor.cueLayout then
-        for _,f in ipairs({bottle,rune}) do
+        for i=0,#bottles do
+            local f=bottles[i] or rune
             local font=f.label:GetFont()
             if font then f.label:SetFont(font,12,"OUTLINE") end
         end
@@ -137,9 +138,12 @@ local function Update()
                 ns.DrawManaBand(f,current,maximum,row.minimum,row.limit)
                 f:Show()
             end
-        elseif Paint(rune,row.id) and ns.DrawHealthGate(health,db.runeHealth) then
-            ns.DrawManaBand(rune,current,maximum,row.minimum,row.limit)
-            health:Show()
+        elseif Paint(rune,row.id) then
+            local ok,allowed=pcall(ns.DrawHealthGate,health,db.runeHealth)
+            if ok and allowed then
+                ns.DrawManaBand(rune,current,maximum,row.minimum,row.limit)
+                health:Show()
+            end
         end
     end
     anchor:SetShown(rows~=nil)

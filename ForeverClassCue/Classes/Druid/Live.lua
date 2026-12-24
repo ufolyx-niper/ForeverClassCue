@@ -308,6 +308,7 @@ function A.collect(state,t,cfg,read)
     local last=D.read(t.frame,t.shape,t.target)
     local p=o.power
     if last.form~=r.form then r.form=nil end
+    c.manaObserved=r.observedKind==0 and last.observedKind==0
     if last.combo~=r.combo then r.combo=nil end
     if o.limited then
         local safe=opt and b and not opt.hold and not c.task and not state.task and r.form
@@ -463,7 +464,7 @@ function A.draw(state,v,c,cfg)
         out.reason=reasons.role
     else out.reason=reasons[decision.reason] end
     if c.cfg.status then statuses(out,c,v,decision) end
-    ns.Supply.resource(state,v,cfg,out,c.cfg.status and c.freeControl and r.kind==0
+    ns.Supply.resource(state,v,cfg,out,c.cfg.status and c.freeControl and c.manaObserved
         and (r.form=="human" or r.form=="moonkin"))
     ns.Forecast.present(out,decision.preview)
     if v.targetFresh and c.book and r.form and synced then

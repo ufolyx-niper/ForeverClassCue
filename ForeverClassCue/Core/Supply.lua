@@ -52,11 +52,14 @@ function S.choose(state,now,maximum,opt)
         local max=A.SupplyNumber(A.Call(UnitHealthMax,"player"))
         local hp=A.SupplyNumber(A.Call(UnitHealth,"player"))
         if not max or max<2000 or (hp and (hp>max or hp<S.healthFloor(max,opt.floor)))
-            or (not hp and gems[1]) then runes=nil end
+            or (not hp and (gems[1] or items and items[#items] and items[#items].minimum<runes.minimum)) then
+            runes=nil
+        end
     end
-    if opt.preferRune and runes then
-        -- Potion retains priority over a rune. If the rune cannot fit,
-        -- a preferred gem can still win over lower potion tiers.
+    -- A gem preference is meaningful only while a gem is available.
+    -- Protect high-tier potions, then allow a safe rune above a smaller
+    -- potion. Never mask a usable lower tier behind protected health.
+    if runes and (opt.preferRune or not gems[1]) then
         for _,r in ipairs(items or {}) do if r.minimum>=runes.minimum then append(r) end end
         append(runes)
     end
