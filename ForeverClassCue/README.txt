@@ -1,4 +1,4 @@
-Forever Class Cue 1.5.2
+Forever Class Cue 1.5.3
 
 适用于 WoW Forever（界面版本 16001）。九个职业共用准备栏。猎人、萨满、圣骑士、德鲁伊、法师另有职业循环。战士、盗贼、术士、牧师目前只启用准备提醒。中央图标提示下一招，周围显示需要关注的状态。技能和目标由玩家手动选择。脱战后输入 /fcc 打开简体中文设置。
 
@@ -21,6 +21,8 @@ Forever Class Cue shows mana recovery cues for Hunters and Mages. Both classes h
 Basic Mage suggestions and cast previews ignore movement, so you choose when to stop and cast. Ground-targeted area spells and Evocation still require you to stand still. The addon only plans casts and never casts for you.
 
 Arcane suggestions follow your Arcane Blast stacks and normally favour Frostbolt at the stack cap. If the game does not provide the stack count, the addon makes a cautious estimate from your own confirmed Arcane Blast casts. A known stack window lasts 18 seconds from the first stack, and later casts do not extend it. If stacks were already in progress and the first one was not seen, the estimate can stay cautious until 18 seconds after your last successful Arcane Blast. It may differ from your actual stacks, is never displayed as a real stack count and is never used to infer mana.
+
+If FCC temporarily cannot confirm the rank of Arcane Blast or Frostbolt for an Arcane Mage, it does not switch to Fireball or regular Arcane Missiles for that reason alone. The main slot may stay empty for a short time if no other spell is suitable. FCC checks the spellbook again once you leave combat and then updates its suggestion. If FCC confirms that you have not yet learned one of the two spells, it continues to follow the levelling order.
 
 Missile Barrage has its own separate cue and never calls for interrupting a cast. If Arcane Wrath cooldown timing is hidden, the addon does not assume the spell will be ready by the end of your cast. A grey waiting icon may acknowledge a key press, but it does not mean the spell is ready.
 

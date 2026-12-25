@@ -1,11 +1,11 @@
-# Forever Class Cue 1.5.2
+# Forever Class Cue 1.5.3
 
 ## English
 
-- Arcane Mage recommendations no longer fall back to Fireball or regular Arcane Missiles just because the rank of Arcane Blast or Frostbolt cannot be determined for the moment, provided neither spell is confirmed missing. If either spell is confirmed as not yet learned, the existing levelling fallback still applies.
-- Missile Barrage still has its own separate alert.
+- Removed inactive potion and rune logic from Shaman. FCC still does not suggest these items, and Mana Tide Totem and combat priorities are unchanged.
+- Offline checks are complete. The Shaman changes have not yet been tested in the game.
 
 ## 简体中文
 
-- 奥法暂时查不清奥冲或寒冰箭的技能等级时，不会仅因此改推火球术或普通奥术飞弹。如果确认其中一招还没学，仍按练级顺序提示。
-- 飞弹连射继续独立提醒。
+- 萨满移除了未启用的药水和符文逻辑。这两类物品仍不提示，法力之潮图腾和战斗技能优先级保持不变。
+- 已完成离线检查，萨满仍待游戏内实测。

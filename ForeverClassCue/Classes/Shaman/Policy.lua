@@ -95,18 +95,6 @@ local function resources(ctx,out)
     if not max or max<=0 or ctx.mana>=max then return end
     if not separate and opt.tide=="low" and ctx.mana*100<opt.limit*max and can(ctx,tide) then
         out.mana=action(tide)
-    elseif opt.items then
-        -- Item eligibility includes actual deficit, inventory and independent
-        -- lockouts. Never apply the class spell threshold to consumables.
-        for _,key in ipairs({"potion","rune"}) do
-            local item=field(f,key)
-            local id=S.integer(field(item,"id"))
-            if id and id>0 and yes(item,"eligible") and S.fresh(ctx.state,item)
-                and (key~="rune" or yes(item,"healthSafe")) then
-                out.mana={item=key,id=id,kind="action"}
-                return
-            end
-        end
     end
 end
 

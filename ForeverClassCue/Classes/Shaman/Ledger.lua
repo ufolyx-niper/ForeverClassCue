@@ -8,13 +8,10 @@ function S.event(state,event)
     local kind=R.Field(event,"kind")
     local id=S.integer(R.Field(event,"id"))
     local key=S.byID[id]
-    if kind=="item" then
-        key=R.Field(event,"item")
-        if not id or id==0 or (key~="potion" and key~="rune") then return false end
-    elseif not key then return false end
+    if not key then return false end
     local request=S.integer(R.Field(event,"request"))
     local pending=state.pending
-    if kind=="success" or kind=="item" then
+    if kind=="success" then
         local seq=S.integer(R.Field(event,"seq"))
         if not seq or seq<=state.seq then return false end
         state.seq=seq

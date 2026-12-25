@@ -19,6 +19,7 @@ A.options={
     {key="stacks",label="漩涡武器层数",default=true},
     {key="tide",label="法力之潮图腾",default="low",choices={{"low","个人低蓝"},{"team","团队预留"},{"off","关闭"}}},
     {key="limit",label="法潮提示法力百分比",default=70,min=30,max=95,step=1},
+    -- Preserve the saved boolean and profile field order. No item recommendations.
     {key="items",label="药水与符文（需消费确认）",default=true},
     {key="burst",label="爆发状态",default=true},
 }
@@ -39,17 +40,10 @@ for _,id in ipairs(S.ranks.tide) do tideIDs[id]=true end
 
 function A.create()
     local state=S.new()
-    state.itemPending={}
     local function accept(e)
-        local accepted=S.event(state,{kind=e.kind,player=true,id=e.id,item=e.item,
+        local accepted=S.event(state,{kind=e.kind,player=true,id=e.id,
             request=e.request,seq=e.serial,now=e.now})
-        if accepted and (e.item or tideIDs[e.id]) then state.settle=e.now+.8 end
-        if accepted and e.item=="rune" then
-            -- Both share a cooldown even when the last copy of one disappears.
-            state.itemPending[12662],state.itemPending[20520]=e.serial,e.serial
-        elseif accepted and e.item then
-            state.itemPending[e.id]=e.serial
-        end
+        if accepted and tideIDs[e.id] then state.settle=e.now+.8 end
         return accepted
     end
     return state,{class="SHAMAN",fixedMana=true,castFill={bolt=true},forecast=true,
@@ -288,49 +282,6 @@ local function enemy(t,read,f)
     return foe
 end
 
-local function items(state,t)
-    if state.itemReceipts~=true or not state.session then return end
-    local inside,kind=R.Pair(IsInInstance)
-    local query=C_InstanceEncounter and C_InstanceEncounter.IsEncounterInProgress or IsEncounterInProgress
-    if inside~=true or kind~="raid" or call(query)~=true then return end
-    local data={health=num(call(UnitHealth,"player")),maxHealth=num(call(UnitHealthMax,"player"))}
-    for _,id in ipairs({13444,12662,20520}) do
-        local row=call(ns.CombatDriver.item,id)
-        if row and (row.count==0 or (row.ready==true and row.usable==true)) then
-            data[id]=row
-        elseif row and row.count>0 then
-            -- D.item collapses unavailable and unknown to false. A missing
-            -- cooldown must not cause a fallback to another consumable.
-            local ok,start,duration,enabled=pcall(C_Item.GetItemCooldown,id)
-            if ok and ns.Clean(enabled)==true and num(ns.Clean(start)) and num(ns.Clean(duration))
-                and start>0 and duration>0 and start+duration>t.now then data[id]=row end
-        end
-    end
-    return data
-end
-local function personalItem(state,v,c,now)
-    if not c.items or state.itemReceipts~=true or not state.session then return end
-    -- A receipt confirms the spend, not the freshness of inventory data.
-    -- items() only forwards a positive-count negative row after observing
-    -- the actual cooldown. Never unlock by time or mana alone.
-    for id,serial in pairs(state.itemPending) do
-        local row=c.items[id]
-        if not row or v.through<serial or (row.count~=0 and row.ready~=false) then return end
-    end
-    -- Confirm the entire affected set in one view, not across partial frames.
-    if next(state.itemPending) then state.itemPending={} end
-    local x={sample=v,combat=true,boss=true,urgent=false,recovering=false,potion=true,rune=true,
-        health=c.items.health,maxHealth=c.items.maxHealth}
-    for _,id in ipairs({13444,12662,20520}) do
-        local row=c.items[id]
-        if row then
-            x[id]={id=id,ready=row.ready,usable=row.usable,count=row.count,
-                sample=v,confirmed=true,through=v.through}
-        end
-    end
-    return ns.Recovery(state.session,v,x,now)
-end
-
 local function spell(read,t,o,f,id)
     if not id or f.spells[id] then return end
     local raw=call(read.spell,t,o,id)
@@ -395,7 +346,6 @@ function A.collect(state,t,cfg,read)
         and aura(read,"player",16188,"HELPFUL")==false then bolt.instantAllowed=true end
     if f.combat==true then
         f.recovering=recovering(state,t)
-        if opt.items and f.recovering==false then c.items=items(state,t) end
     end
     -- Do not clear a same-page book on ordinary SPELLS_CHANGED. Recheck
     -- the involved families once per changed revision until the next scan.
@@ -546,11 +496,6 @@ function A.draw(state,v,c,cfg)
     local slots=display(out,f)
     if slots.top1 and slots.top1.kind=="native" then
         if not box or not pcall(box.SetAlpha,box,1) then slots.top1=nil end
-    end
-    local urgent=out.interrupt and out.interrupt.kind=="assigned"
-    if opt.items and not slots.top3 and not urgent and f.idle and f.combat and f.recovering==false then
-        local pick=personalItem(state,v,c,now)
-        if pick then slots.top3={id=pick.id,label=pick.kind=="potion" and "大蓝" or "符文",kind="action"} end
     end
     ns.Forecast.present(slots,out.preview)
     c.usedLevelBolt=f.levelBolt and slots.main and slots.main.id==book.known.bolt
