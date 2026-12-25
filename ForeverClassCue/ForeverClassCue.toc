@@ -3,7 +3,7 @@
 ## Notes: Ability cues for five classes in WoW Forever, plus food and flask reminders for all nine.
 ## Notes-zhCN: 九职业练级与团本准备。猎人、萨满、圣骑士、德鲁伊、法师另有战斗提示。输入 /fcc 打开设置。
 ## Author: ufolyx-niper
-## Version: 1.5.1
+## Version: 1.5.2
 ## X-FCC-Channel: release
 ## SavedVariables: ForeverClassCueAccount
 ## SavedVariablesPerCharacter: ForeverClassCueCharacter, FCCHawkState, FCCProbe, FCCSniperProbe, FCCCombatLog

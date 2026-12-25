@@ -61,6 +61,10 @@ ns.RegisterModule("MAGE","Policy",function()
         -- Validate every candidate in the current frame, including the
         -- previously preferred one. Side reminders are not candidates.
         local arc=x.role=="arcane" and x.book.ArcaneBlast
+        -- Missing rank evidence cannot authorize a spell or prove it unlearned.
+        local unknown=x.unknown or {}
+        local arcBook=x.role=="arcane" and (arc or unknown.ArcaneBlast)
+        local dedicated=arcBook and (x.book.Frostbolt or unknown.Frostbolt)
         local q=ns.Forecast.begin(owner,v,arc and x.save and "conserve" or x.role)
         local function offer(key)
             local id=x.book[key]
@@ -77,7 +81,7 @@ ns.RegisterModule("MAGE","Policy",function()
                 if not (direct and v.free and v.synced and r.cost==0 and r.conditional==false
                         and x.effects.clear) then return x.save end
             end
-            if arc and key=="ArcaneWrath" and not direct and proof.kind=="wait"
+            if arcBook and key=="ArcaneWrath" and not direct and proof.kind=="wait"
                 and not proof.pending and not proof.intent and (not proof.seconds or proof.seconds>.25) then
                 return "cooldown"
             end
@@ -95,7 +99,7 @@ ns.RegisterModule("MAGE","Policy",function()
             end
         end
         if first[x.role] then list(first[x.role]) end
-        if arc and x.book.Frostbolt then
+        if dedicated then
             if not q.winner then offer("Frostbolt") end
         else
             list(common)
@@ -103,11 +107,13 @@ ns.RegisterModule("MAGE","Policy",function()
         if not q.winner then offer("FireBlast") end
         if not q.winner then offer("IceLance") end
         local id,advice=ns.Forecast.choose(q)
-        if arc then
+        if arc or dedicated then
             local pick=M.byID[id or (advice and advice.id)]
             local reason=pick=="ArcaneWrath" and "wrath" or pick=="ArcaneBlast" and "build"
-                or x.save or (pick and "fallback" or "none")
-            x.arcReason=(x.observed and "obs-" or "read-")..reason
+                or (arc and x.save) or (pick and "fallback" or "none")
+            local gap=unknown.ArcaneBlast and (unknown.Frostbolt and "both" or "blast")
+                or unknown.Frostbolt and "frost"
+            x.arcReason=(x.observed and "obs-" or "read-")..reason..(gap and ":"..gap or "")
         end
         return id,advice
     end

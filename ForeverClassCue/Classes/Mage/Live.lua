@@ -259,7 +259,7 @@ ns.RegisterModule("MAGE","Live",function()
         local ranks=ns.ReadAPI.TalentRanks({[11078]=2})
         st.modifiers=ranks and {improvedFireBlast=ranks[11078]}
         st.modRevision=revision
-        st.config,st.revision,st.book=config,revision,book
+        st.config,st.revision,st.book,st.unknown=config,revision,book,unknown
         st.direction=M.direction(read.points(M.groups))
         return not next(unknown)
     end
@@ -309,7 +309,7 @@ ns.RegisterModule("MAGE","Live",function()
     function A.collect(st,t,cfg,read)
         if t.config==st.config and st.revision<t.revision then A.scan(st,t.config,t.revision,read) end
         local o=read.base(t,0)
-        local x={ticket=t,book=st.book,rows={},effects={},channel=o.channeling,casting=o.casting or o.channeling}
+        local x={ticket=t,book=st.book,unknown=st.unknown,rows={},effects={},channel=o.channeling,casting=o.casting or o.channeling}
         x.role,x.modeSource=ns.CueCore.mode(cfg.strategy,nil,st.direction,true)
         x.valid=st.config==t.config and st.revision==t.revision and o.alive
         if not x.valid then forget(st);return o,x end
