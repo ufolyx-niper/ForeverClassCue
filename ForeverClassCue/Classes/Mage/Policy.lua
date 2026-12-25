@@ -57,6 +57,22 @@ ns.RegisterModule("MAGE","Policy",function()
         return offer("Blizzard","ground") or flame
     end
 
+    -- Diagnostics only. These are the same sanitized rows used in this frame.
+    -- A missing quote never proves zero cost, a proc or an actual shortfall.
+    local function unavailable(r,v,id)
+        if r.id~=id then return "row" end
+        if r.oom==true then return "oom" end
+        if r.range~=true then return r.range==false and "far" or "rng" end
+        if r.usable~=true or r.oom~=false then
+            return r.usable==false and r.oom==false and "use" or "unk"
+        end
+        if not r.cost then return "fee" end
+        if r.kind~=0 then return "type" end
+        if not r.cast then return "cast" end
+        if v.castPreview or v.castIntent then return "plan" end
+        return r.ready==false and "cd" or "sync"
+    end
+
     function M.choose(owner,v,x)
         -- Validate every candidate in the current frame, including the
         -- previously preferred one. Side reminders are not candidates.
@@ -66,16 +82,20 @@ ns.RegisterModule("MAGE","Policy",function()
         local arcBook=x.role=="arcane" and (arc or unknown.ArcaneBlast)
         local dedicated=arcBook and (x.book.Frostbolt or unknown.Frostbolt)
         local q=ns.Forecast.begin(owner,v,arc and x.save and "conserve" or x.role)
+        local veto
         local function offer(key)
             local id=x.book[key]
             local r=x.rows[id]
-            if not r then return end
+            if not r then return "row" end
             local direct,proof=ns.Forecast.candidate(q,id,r,0,x.casting)
-            if direct==nil then return end
+            if direct==nil then
+                if arc and key=="ArcaneBlast" then return unavailable(r,v,id) end
+                return
+            end
             if instant[key] then
                 if r.cast~=0 then return "cast" end
             elseif r.cast==0 and key~="ArcaneMissiles" then
-                if not direct or not x.effects.presence then return "instant" end
+                if not direct or not x.effects.presence then return "inst" end
             end
             if key=="ArcaneBlast" and x.save then
                 if not (direct and v.free and v.synced and r.cost==0 and r.conditional==false
@@ -87,15 +107,17 @@ ns.RegisterModule("MAGE","Policy",function()
             end
             if not direct then
                 if key=="ArcaneMissiles" then return "channel" end
-                if key=="ArcaneBlast" and proof.kind~="next" and not proof.intent and not proof.pending then return "cost" end
+                if key=="ArcaneBlast" and proof.kind~="next" and not proof.intent and not proof.pending then return "weak" end
                 if v.castPreview and not M.fill[key] then return "budget" end
             end
             ns.Forecast.offer(q,id,direct)
+            if key=="ArcaneBlast" and not q.facts[id] then return "skip" end
         end
         local function list(keys)
             for _,key in ipairs(keys) do
                 if q.winner then return end
-                offer(key)
+                local why=offer(key)
+                if arc and key=="ArcaneBlast" then veto=why end
             end
         end
         if first[x.role] then list(first[x.role]) end
@@ -114,6 +136,9 @@ ns.RegisterModule("MAGE","Policy",function()
             local gap=unknown.ArcaneBlast and (unknown.Frostbolt and "both" or "blast")
                 or unknown.Frostbolt and "frost"
             x.arcReason=(x.observed and "obs-" or "read-")..reason..(gap and ":"..gap or "")
+            if arc and not x.save and (reason=="none" or reason=="fallback") then
+                x.arcReason=x.arcReason.."/"..(veto or "alt")
+            end
         end
         return id,advice
     end

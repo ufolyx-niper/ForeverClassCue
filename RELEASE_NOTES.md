@@ -1,11 +1,11 @@
-# Forever Class Cue 1.5.3
+# Forever Class Cue 1.5.4
 
 ## English
 
-- Removed inactive potion and rune logic from Shaman. FCC still does not suggest these items, and Mana Tide Totem and combat priorities are unchanged.
-- Offline checks are complete. The Shaman changes have not yet been tested in the game.
+- Arcane Mage combat diagnostic recordings, which are stored locally, now note why Arcane Blast may not have been the next suggestion, such as unconfirmed range, an unknown cost or a check still in progress.
+- This added detail is meant to help trace unexpected Frostbolt suggestions. Ability priorities and on-screen suggestions are unchanged, this is not a fix and in-game testing is still to come.
 
 ## 简体中文
 
-- 萨满移除了未启用的药水和符文逻辑。这两类物品仍不提示，法力之潮图腾和战斗技能优先级保持不变。
-- 已完成离线检查，萨满仍待游戏内实测。
+- 奥法的本地战斗记录增加了奥冲落选的线索，包括射程未确认、费用未知和资格待确认，方便排查低层时出现的寒冰箭提示。
+- 本版未改变技能优先级或画面提示，提前出现冰箭的问题仍待实战定位。

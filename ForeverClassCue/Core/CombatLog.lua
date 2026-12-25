@@ -3,7 +3,7 @@
 -- numbers enter the ring. The recommendation engine never reads it.
 local _,n=...
 -- Stamped by sync_docs. Metadata may still describe the preceding UI.
-n.version = "1.5.3"
+n.version = "1.5.4"
 local build=" build="..n.version
 local R={}
 n.Record=R
