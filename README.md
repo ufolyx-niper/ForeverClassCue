@@ -8,13 +8,13 @@
 
 ## English
 
-Forever Class Cue suggests the next combat ability for Hunter, Shaman, Paladin, Druid and Mage in WoW Forever. It also tracks buffs, debuffs and cooldowns. All nine classes get food and flask reminders.
+Forever Class Cue suggests the next combat ability for Hunter, Shaman, Paladin, Druid and Mage in WoW Forever. It also tracks buffs, debuffs and cooldowns. All nine classes get food and flask reminders. Experimental group debuff tracking is available to all nine classes.
 
 Type `/fcc` out of combat to open the settings, which are mainly in Simplified Chinese. If HunterCue Forever is installed, disable it to avoid duplicate cues.
 
 ## 简体中文
 
-九个职业都能使用食物和合剂提醒。猎人、萨满、圣骑士、德鲁伊和法师还有战斗提示。中央图标显示下一招，周围显示增益、减益、冷却和触发机会。目标和技能都由您手动选择。
+九个职业都能使用食物和合剂提醒。猎人、萨满、圣骑士、德鲁伊和法师还有战斗提示。中央图标显示下一招，周围显示增益、减益、冷却和触发机会。目标和技能都由您手动选择。九职业均可使用试验中的目标团队减益监控，组队时默认按职业与专精显示。
 
 脱战后输入 `/fcc` 打开简体中文设置。猎人从「外观」选择「编辑布局」，其他职业可输入 /fcc edit 调整布局。若已安装 HunterCue Forever，请停用旧插件，以免重复提示。
 
@@ -35,23 +35,41 @@ Some combat information cannot currently be read by addons, so cues may be missi
 
 Only your current class loads. You can select a profile for each character. Characters of different classes can use the same profile and share its position and scale, while class-specific settings and icon order stay separate.
 
+All nine classes can use experimental group debuff tracking for the current living, attackable target. In a party or raid, the default selection follows class and spec, even with a customized layout. Physical specs see major armour reduction (Sunder Armor or Expose Armor) and minor armour reduction (Faerie Fire). Casters see Curse of the Elements and hybrids see all three. Healers start with no tracked groups. Explicit choices are preserved. Faerie Fire and Curse of Recklessness can be split into separate slots, giving four. Same-slot handover testing is opt-in. Grouping controls display, not caster filtering. An empty slot does not prove a debuff is absent. Rotation suggestions are unaffected. Out of combat, enter /fcc, then open 目标团队减益（试验） and 设置与预览.
+
 Forever Class Cue shows mana recovery cues for Hunters and Mages. Both classes have potion and rune cues, and Mages also have mana gem and Evocation cues. Potion cues appear on raid bosses by default, and an option extends them to all combat, including levelling. Paladins can replace the mana display with a potion cue or a combined potion and rune cue. Druids have the same option, which applies only in caster or Moonkin form.
 
 Basic Mage suggestions and cast previews ignore movement, so you choose when to stop and cast. Ground-targeted area spells and Evocation still require you to stand still. The addon only plans casts and never casts for you.
 
 Arcane suggestions follow your Arcane Blast stacks and normally favour Frostbolt at the stack cap. If the game does not provide the stack count, the addon makes a cautious estimate from your own confirmed Arcane Blast casts. A known stack window lasts 18 seconds from the first stack, and later casts do not extend it. If stacks were already in progress and the first one was not seen, the estimate can stay cautious until 18 seconds after your last successful Arcane Blast. It may differ from your actual stacks, is never displayed as a real stack count and is never used to infer mana.
 
+With Arcane Blast and Frostbolt confirmed and mana conservation inactive, Frostbolt does not replace Arcane Blast when the cost or range of Arcane Blast is unknown or the evidence for waiting is weak. If Arcane Blast is explicitly out of mana or range and there is no Arcane suggestion, only a currently actionable Frostbolt can serve as a backup. The primary suggestion can clear when no supported choice remains. Fourth-cast and four-stack conservation rules are unchanged.
+
+If FCC temporarily cannot confirm the rank of Arcane Blast or Frostbolt for an Arcane Mage, it does not switch to Fireball or regular Arcane Missiles for that reason alone. The main slot may stay empty for a short time if no other spell is suitable. FCC checks the spellbook again once you leave combat and then updates its suggestion. If FCC confirms that you have not yet learned one of the two spells, it continues to follow the levelling order.
+
 Missile Barrage has its own separate cue and never calls for interrupting a cast. If Arcane Wrath cooldown timing is hidden, the addon does not assume the spell will be ready by the end of your cast. A grey waiting icon may acknowledge a key press, but it does not mean the spell is ready.
 
 To edit the Hunter layout, type /fcc and select 外观 > 编辑布局. Hunter uses this menu instead of /fcc edit.
+
+After Rank 3 Sniper Shot is learned, Marksmanship no longer suggests Rank 2 as an extra shot, and obsolete profile options for it are ignored. The highest learned rank and the normal Sniper Shot toggle work as before.
 
 Combat diagnostic recording is on by default and saved locally on your computer. If you turn it off in /fcc, it stays off.
 
 ### 简体中文使用说明
 
-适用于 WoW Forever（界面版本 16001）。九个职业共用准备栏。猎人、萨满、圣骑士、德鲁伊、法师另有职业循环。战士、盗贼、术士、牧师目前只启用准备提醒。中央图标提示下一招，周围显示需要关注的状态。技能和目标由玩家手动选择。脱战后输入 /fcc 打开简体中文设置。
+适用于 WoW Forever（界面版本 16001）。九个职业共用准备栏。猎人、萨满、圣骑士、德鲁伊、法师另有职业循环。战士、盗贼、术士、牧师可用准备提醒和目标团队减益观察。中央图标提示下一招，周围显示需要关注的状态。技能和目标由玩家手动选择。脱战后输入 /fcc 打开简体中文设置。
 
 准备栏统一用“进食充分”的奶酪图标提醒补食物。未满 60 级需要击杀经验加成时，图标上显示 5%。满级后按职责和食物偏好检查，悬停可看缺少的类型。图标不指定要吃哪一种食物。
+
+## 目标团队减益（试验）
+
+默认按职业与专精开启。组队或团队中选中存活、可攻击的敌人时，物理输出看主减甲和次减甲，法系看元素诅咒，混合输出看三组。治疗默认不追踪，混合职业主系未确认时可手选。已有自定义布局也会启用。手动关闭或选择过观察类型的角色保留原选择。
+
+脱战输入 /fcc，在「监控与布局」或「开怪准备」中找到「目标团队减益（试验）」，进入「设置与预览」。主减甲显示破甲攻击或盗贼破甲。次减甲默认显示精灵之火。选择「分开显示精灵之火与鲁莽诅咒」后，两项各占一格，混合输出共四格。若要测试两者共用一格，取消拆分后开启「测试同格接替」。同格接替仍待实战验证。
+
+每格只显示当前光环的时间与层数，施法者不限。空位不能证明目标缺少该效果。团队减益不会改变技能推荐。图标、层数、倒计时和切怪时的显示仍需在游戏中核对。
+
+拖动示例图标可移动整排。「恢复默认」后选择「保存」生效。「取消」或进入战斗会撤回本次编辑。自动定位只移动新栏。猎人独立布局的重叠提示在本栏设置中查看。建议先保存或取消再编辑其他布局。位置、大小、间距和缩放跟随本机方案，观察偏好按角色主系保存，不随分享码传递。
 
 ## 九职业开怪准备
 
@@ -73,7 +91,11 @@ Combat diagnostic recording is on by default and saved locally on your computer.
 
 奥法先看奥术愤怒，再看奥冲。学会奥冲后，奥怒还要等几秒时不会提前占住主位。按键后可短暂显示灰色等待，表示已发出请求，不能据此判断技能已就绪。冷却时间受限时，需等游戏确认就绪。首层奥冲开始计时，持续 18 秒，后续奥冲不续时。四层或正在读第四发时，通常用寒冰箭填充。若当前一发确认免费且满足节能施法等条件，仍可提示奥冲。
 
+奥术冲击和寒冰箭的等级都已确认时，非节蓝阶段不会因奥冲费用、射程未确认或预告依据不足而改推冰箭。只有明确缺蓝或超出奥冲射程、没有合适的奥术提示且当前可以施放寒冰箭时，才用冰箭补位。若没有合格的技能，主位会留空，直到重新确认。读第四发或达到四层时仍按节蓝规则提示。
+
 战斗中读不到层数时，插件用本人成功施放的奥冲次数安排下一招。若中途开始记录，没有可靠起点，可能保守到末次成功后约 18 秒。漏记或延迟可能使计划与真实层数不同。估算不显示为实际层数，也不用来判断剩余法力。飞弹连射单独提示，无需打断当前读条。
+
+奥法暂时无法确认奥冲或寒冰箭的等级时，不会仅因此切到火球术或普通奥术飞弹。若没有其他合适的技能，主位可能暂时留空，脱战重查技能书后再判断。确认其中一招还没学时仍按练级顺序提示。
 
 默认布局上排显示寒冰指、法力补给和飞弹连射，侧面显示升温。升温达到三层时高亮。主位不会为了触发或积累升温换招。触发格只说明状态，不保证能施法。已经在连按时不用打断当前读条，留意触发剩余时间，自行决定下一发。气定、主动爆发和控制仍由玩家决定。
 
@@ -199,7 +221,7 @@ Combat diagnostic recording is on by default and saved locally on your computer.
 ## 读懂技能提示
 
 - 中央金色方标表示可以按，灰色图标表示等待。数字前的 ~ 表示预计剩余秒数。连按时先看方标，同一技能连续出现也可能是它会最早转好。切怪、超距、缺蓝或失控时会撤销不合适的提示。
-- 猎人的技能顺序与填充设置不变。原有计时没有捕捉到公共冷却时，会额外核对 Forever 的冷却信号。
+- 猎人的常规技能优先级不变。原有计时没有捕捉到公共冷却时，会额外核对 Forever 的冷却信号。
 - 猎人「全部恢复默认」会重置监控排列。只想尝试其他位置时，建议先复制配置方案。
 
 神圣打击临近转好时，中央可用彩色「下个」预告。按键请求已发出时可短暂显示「确认中」。两者都不代表已施放或已经排进队列。金色方标才表示当下可按。若连按已经打出技能，图标直接开始下一轮冷却。驱邪术只在能确认敌方目标为恶魔或亡灵时参与攻击顺序。
@@ -225,6 +247,8 @@ Combat diagnostic recording is on by default and saved locally on your computer.
 3. 游戏内脱战输入 /fcc 或 ESC → 选项 → 插件 → Forever Class Cue。窗口显示的版本应与安装包一致。战斗中首次重载，新增职业等待脱战后启动。报错或提示暂停时先用 /fcc status 查看状态，脱战后 /reload 重建。
 4. 回退时退出游戏，移出当前插件目录，放回原插件文件夹。若要恢复原设置，同时放回先前备份的账号及角色存档。备份后新改的设置不会保留在原备份中。
 
+若回退到带二级狙击穿插功能的旧版，请恢复升级前的存档或手动关闭旧版穿插功能。
+
 ## 新职业通用操作
 
 - 「循环」可选择策略和默认显示条件。金色方标表示建议动作，蓝色竖标表示条件机会。其余图标是状态或计时，不能只凭图标可见判定技能可按。R 表示等级。
@@ -240,35 +264,22 @@ Combat diagnostic recording is on by default and saved locally on your computer.
 
 **德鲁伊**　默认自动跟随猫熊形态。变形、换目标，检查资源与连击点是否刷新。恢复在当前友方目标下可用 /fcc druid heal 或 /fcc druid hot，熊形态防护用 /fcc druid guard，取消用 /fcc druid clear。无法核实目标时不授权。未启用主动回能实验、背后不明时的撕碎、无覆盖证据的飓风或群疗。
 
-**猎人**　检查原配置和二级狙击，输入 /fcc fill 查看判断，按需要另开狙击诊断。下面各节专述猎人。
+**猎人**　检查射击技能顺序、等待提示和旧配置兼容。
 
 ## 猎人功能
 
-* 射击猎的「二级狙击填充」默认关闭。三级狙击和手动射击不受影响。旧方案保存的智能与原默认无法区分，升级时一并关闭，保留门槛和原保守设置。重新选择智能后会记住。
-* 奥术射击、瞄准或多重、三级狙击优先。原主图标等待时，如果二级可用且空档足够，会显示金色「二级」，小尺寸显示「2」。插件只提示，需手动施放。
-* 在 /fcc → 循环 → 二级狙击填充中选择智能、保守或关闭，调整空档和法力门槛。关闭「允许提示狙击」也会停用填充。
-* 输入 /fcc fill 查看最近一次判断。原有狙击诊断保留，默认不记录。已做离线模拟，二级技能接口、战斗法力和实际收益仍待游戏内核对。
+射击猎学会三级狙击后，等待期间不再额外提示二级狙击。若当前最高等级是二级，仍按常规顺序提示。旧方案和有效分享码中的穿插设置不再生效，「允许提示狙击」保留原有选择。
 
-## 二级狙击填充
-
-旧方案串不含填充字段时导入为关闭。含明确智能或保守选择的扩展串按串内选择导入。回退旧版前请备份配置，旧版对省略字段的默认值仍是智能。
-
-此功能只对战斗中的射击猎生效。需要已学二级、三级并确认三级为当前最高等级，且有可以攻击的非玩家目标。先按原循环选择技能。如果主图标将显示带倒计时的灰色等待，人物已站定，读条和公共冷却都已结束，才检查二级。二级提示随条件消失而撤回，即使关闭技能名也保留等级标识。普通狙击继续使用当前最高已确认等级。
-
-* 智能模式要求奥射、瞄准或多重距离可用各至少 1.5 秒，可分别调整为 0.1 至 4 秒。三级需要留出二级读条时长，至少 1.5 秒。读取不到读条时长时按 4 秒估算，可再给三级多留 0 至 2 秒。开启且适用的乱射也预留完整读条。智能模式可能略微延后奥射或瞄准。
-* 保守模式还要求奥射、瞄准或多重留足同样的读条时间。两种模式都不会改变毒蛇钉刺、印记和爆发提醒。转火、移动和目标即将死亡时，请自行判断是否值得读条。
-* 最低法力指起读前的法力值，默认 1,000，可设为 0 至 10,000。读不到当前法力时，默认不填充。若游戏明确返回二级法力消耗为 0，可跳过最低法力限制。设为 0 只检查当前能否支付。该门槛不能预判整场续航。回蓝不足或长战斗缺蓝时可关闭填充。
-* 等级、射程、就绪或空档无法确认时保留原循环。按本人出手估算的空档会考虑可能的冷却缩短。输入 /fcc fill 查看最近判断，需要更多信息时再开狙击诊断。
+手动施放时按实际技能等级记录。记录分开不代表冷却相互独立。若手动施放低级狙击后游戏限制冷却读数，主等级的预估可能与游戏状态有差异。
 
 ## 狙击诊断
 
-使用已学会二级、三级狙击的射击猎。将两个等级分别从法术书拖到不同快捷键，选一个能存活足够久的敌对目标。无需打开原有的可读性记录，也无需录像。
+可按需记录狙击、法力和急速射击。此项独立诊断默认关闭，不参与推荐。
 
 1. 脱战后在「诊断」页点击「开始记录」，或输入 /fcc diag start。选好目标后停几秒。
-2. 不开急速射击，先打三级再打二级。两级都恢复后，先打二级再打三级。两发之间尽快衔接。如果按不出去，保留这次记录。可以再试一次起读后移动取消。
-3. 等两级都恢复，再开急速射击，连续打两级。开启急速后插件会自己记录。其间可穿插正常输出，消耗一些法力后继续战斗，方便观察回蓝。
-4. 以后打悲伤之井时可单独录一次。开怪前开始记录，获得「势不可挡」后照常输出。方便时输入 /fcc diag mark 添加时间标记，标记本身不代表插件确认了点名。
-5. 输入 /fcc diag status 查看本次二级、三级和急速射击的成功事件数。输入 /fcc diag stop 停止，脱战后输入 /reload 让游戏写入存档。每次重载、退出或记录满 30 分钟都会停止。重载后需要重新开始下一次记录。
+2. 按平常的技能顺序战斗。遇到异常时可输入 /fcc diag mark 标记时间。
+3. 在悲伤之井获得「势不可挡」时也可以标记，标记不代表插件确认了点名。
+4. 输入 /fcc diag status 查看本次二级、三级和急速射击的成功事件数。输入 /fcc diag stop 停止，脱战后输入 /reload 让游戏写入存档。每次重载、退出或记录满 30 分钟都会停止。重载后需要重新开始下一次记录。
 
 记录保存在当前角色的 ForeverClassCue.lua 中，变量名为 FCCSniperProbe。只保留最近 6,000 行，后续录制会追加并覆盖最早的记录。存档包含本机时间、技能编号、战斗状态和可读的数值，不记录名字、聊天、坐标或原始施法标识，不自动上传。停止并脱战后可用 /fcc diag clear 清空狙击诊断。此操作不会清空旧诊断或配置方案。
 
@@ -344,7 +355,7 @@ Combat diagnostic recording is on by default and saved locally on your computer.
 
 * 彩色图标显示下一次出手应施放的技能。图标上有转圈遮罩时，表示公共冷却或当前读条尚未结束。公共冷却期间，遮罩会连续转完一圈。遮罩转完即可施放。
 * 如果下一次出手时没有任何技能能结束冷却，灰色图标会显示最先结束冷却的技能和剩余秒数。有技能结束冷却后，图标立即变为彩色。
-* 常规推荐在公共冷却或读条期间保持不变。二级填充仅用于就绪后的空档，随条件改变而撤回。出现明确失效或自动群攻档位下降时按当前条件重选。仍合格时，优先级更高的技能转好可以替换它，每次出手后最多替换一次。
+* 常规推荐在公共冷却或读条期间保持不变。出现明确失效或自动群攻档位下降时按当前条件重选。仍合格时，优先级更高的技能转好可以替换它，每次出手后最多替换一次。
 * 战斗中游戏不提供技能冷却读数时，插件按本人的施放时间推算公共冷却和技能冷却。推算与实际不符时，图标会在可以出手后改为其他技能。
 * 在公共冷却即将结束或刚结束时施放守护、摔绊等插件不计时的技能，插件会根据其他技能的冷却状态判断是否开始了新的公共冷却。
 
@@ -473,16 +484,15 @@ Combat diagnostic recording is on by default and saved locally on your computer.
 * 收到字符串后在分享框按 Ctrl+V，点击「校验字符串」，核对显示的职业、专精与布局。填写新名称，点击「另存并切换」。可导入本插件的 FCC1、FCC2、FCC3、FCC4 和 FCC5 猎人格式，不会覆盖同名方案。
 * 脱战并结束预览后才能切换、复制或分享。「全部恢复默认」重置当前方案的猎人设置和生效布局。独立和统一位置各自保存。
 
-二级填充参数改过且与默认值不同时导出 FCC3，其中包含原布局串和填充设置。1.1.2 及更早版本无法导入 FCC3。旧串导入后使用默认填充参数，并保留「允许提示狙击」的原有选择。
+导入旧猎人方案时会检查 FCC3 穿插字段格式，随后丢弃这五项。重新导出时不再包含这一段。其他职业仍按各自的扩展格式导入。
 
-填充参数为默认值时，默认排列使用 FCC1。自定义模块位置、方向、图标尺寸或顺序后可导出 FCC2。包含新监控或自动守护与自定义排列时，可使用 FCC4。调整显示规则后可在外层加上 FCC5。分享串只导出当前职业生效的配置，不包含其他职业记录。FCC1 按原格式导入绝对准备栏内距，FCC2 还包含自动准备栏定位标志。旧版无法识别新扩展，降级前请保存分享串。
+默认排列使用 FCC1。自定义模块位置、方向、图标尺寸或顺序后可导出 FCC2。包含新监控或自动守护与自定义排列时，可使用 FCC4。调整显示规则后可在外层加上 FCC5。分享串只导出当前职业生效的配置，不包含其他职业记录。FCC1 按原格式导入绝对准备栏内距，FCC2 还包含自动准备栏定位标志。旧版无法识别新扩展，降级前请保存分享串。
 
 ## 命令
 
 * `/fcc` 打开设置。
 * `/fcc status` 查看当前判断。
 * `/fcc probe` 查看数据可读性记录。
-* `/fcc fill` 查看二级狙击填充判断。
 * `/fcc diag start|status|mark|stop|clear` 管理单独的狙击诊断。
 * `/fcc hawks` 查看雄鹰阶段及判断依据。
 * `/fcc spec auto|bm|mm|sv` 选择自动识别专精、兽王、射击或生存。
@@ -502,7 +512,6 @@ Combat diagnostic recording is on by default and saved locally on your computer.
 </details>
 
 ## 来源和许可
-
 
 猎人模块源自 HunterCue Forever 2.8.0，原作者及许可见安装包内 THIRD_PARTY.txt。
 
