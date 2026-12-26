@@ -191,7 +191,6 @@ local function Render(periodic)
     if key=="mark" or key=="sting" or key=="auto" then key=nil end
     -- A pinned shot can go out of range during a GCD. Suppress only that
     -- stale image, never a valid Hawk or Sniper Shot.
-    if key=="sniperTwo" and (warning or not ns.db.mmSniper or ns.db.fillMode=="off") then key=nil end
     local offered=key and lastState.spells and lastState.spells[key]
     if not preview and offered and offered.range==false and not ns.selfSpell[key] and key~="volley" then key=nil end
     -- Bridge only the start of a verified range loss. Leave DistanceHint,
@@ -235,7 +234,6 @@ local function Render(periodic)
     local compact=ns.db.mainSize<44 and key and digits
     local showCaption=visible and not warning and ns.db.cueLabels and caption~=nil and not compact
     indicator(ns.actionLabel,showCaption)
-    indicator(ns.fillBadge,visible and key=="sniperTwo")
     ns.lastDisplayReason=ns.CueCore.displayReason(ns.db.enabled,preview,lastState.scanBlocked,visible,key~=nil,
         warning and "range" or not lastState.target and "no-target" or showCaption and "caption" or "empty")
     if caption then
@@ -243,7 +241,7 @@ local function Render(periodic)
         if grey or not key then ns.actionLabel:SetTextColor(1,.84,.38) else ns.actionLabel:SetTextColor(1,1,1) end
     end
     if key then
-        local id=key=="sniperTwo" and ns.fillID or ns.known[key]
+        local id=ns.known[key]
         if key~=displayedKey or id~=displayedID or preview~=wasPreview then
             icon:SetTexture(ns.SpellIcon(key));displayedKey=key;displayedID=id
         end
@@ -405,9 +403,6 @@ function ns.ApplyUI()
             label:SetFont(name,ns.FitFont(label==ns.singleBadge and 10 or 13,factor),"OUTLINE")
         end
     end
-    local path=ns.fillBadge:GetFont()
-    if path then ns.fillBadge:SetFont(path,ns.FitFont(math.max(10,math.min(21,math.floor(size*.32)))),"OUTLINE") end
-    ns.fillBadge:SetText(size<34 and "2" or "二级")
     local style=RangeStyle()
     local scale=math.max(.8,math.min(1.6,size/56))
     local width,height=font*4+6,font+6
@@ -563,8 +558,6 @@ function ns.CreateUI()
     end
     ns.rangeText=ns.rangeHolder:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
     ns.rangeText:SetPoint("CENTER",ns.rangeHolder,"CENTER",0,0);ns.rangeText:SetTextColor(1,1,1)
-    ns.fillBadge=Label(captionLayer,mainButton)
-    ns.fillBadge:SetTextColor(1,.87,.22)
     ns.singleBadge=captionLayer:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
     ns.singleBadge:SetPoint("TOPLEFT",captionLayer,"TOPLEFT",1,-1)
     ns.singleBadge:SetTextColor(.4,1,1);ns.singleBadge:SetText("单")

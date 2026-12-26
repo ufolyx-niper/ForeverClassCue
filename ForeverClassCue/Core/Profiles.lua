@@ -25,6 +25,13 @@ local function validName(s)
     s=s:match("^%s*(.-)%s*$")
     if #s>0 and #s<=36 and not s:find("[|%c]") then return s end
 end
+-- Local layout metadata stays outside both the rebuilt layout and share strings.
+function P.teamLayout(value)
+    local profile=names and names[P.current]
+    if not profile then return end
+    if value then profile.teamTarget=clone(value) end
+    return profile.teamTarget
+end
 function P.List()
     local list={}
     for k in pairs(names or {}) do if validName(k)==k then list[#list+1]=k end end
@@ -39,7 +46,6 @@ end
 -- feature is off. Inactive local preferences do not change shared strings.
 local function remember(dst,src)
     if adapter.class=="HUNTER" then
-        dst.explicitFill=src.explicitFill==true or nil
         dst.priorMark=src.priorMark=="all" and "all" or "priority"
         dst.priorMana=(src.priorMana==1 or src.priorMana==2) and src.priorMana or 3
     elseif adapter.class=="SHAMAN" then
@@ -89,8 +95,7 @@ local function snapshot(profile,d)
     c.display=ns.Visibility.encode(d)
     c.watch=ns.Watch.valid(d.watch,adapter.class) and d.watch or nil
     remember(c,d)
-    -- Private to this class record, never a new positional export field.
-    if adapter.class=="HUNTER" then c.fillOptIn=true end
+    if adapter.class=="HUNTER" then c.fillOptIn=nil;c.explicitFill=nil end
     c.watchLegacy=d.watchLegacy==true
     c.values={}
     for _,k in ipairs(adapter.keys) do
@@ -136,9 +141,6 @@ local function restore(profile,override)
         elseif adapter.position[k] then from=positions end
         if adapter.valid(k,from[k]) then d[k]=from[k] end
     end
-    -- Old saves persisted the implicit smart default as an explicit value.
-    -- Preserve thresholds and safe mode. Imports pass through snapshot first.
-    if adapter.class=="HUNTER" and c.fillOptIn~=true and d.fillMode=="smart" then d.fillMode="off" end
     -- Only an unversioned 1.0.0 pair can represent the old default.
     -- Imports pass through snapshot first, with explicit absolute insets.
     local auto=false
@@ -158,9 +160,6 @@ local function restore(profile,override)
     local jointModules=L.Load(layout.modules,c.iconLayout)
     if joint then result.modules=jointModules end
     remember(result,c)
-    if adapter.class=="HUNTER" and c.fillOptIn~=true and values.fillMode=="off" then
-        result.explicitFill=true
-    end
     result.display=ns.Visibility.decode(c.display)
     if ns.Watch.valid(c.watch,adapter.class) then result.watch=c.watch end
     result.watchLegacy=c.watchLegacy==true or (c.watchLegacy==nil and L.Custom(jointModules))
@@ -210,6 +209,7 @@ local function activate(name,record)
     store.selected=name
     P.current=name
     adapter.apply(d)
+    if ns.TeamDebuffs then ns.TeamDebuffs.refresh() end
     return true,"当前方案  "..name
 end
 local function create(name,record)
@@ -230,6 +230,7 @@ function P.Change(action,source,name)
         local src=names[source]
         record.classes[adapter.class]=clone(tab(src.classes)[adapter.class])
         record.layout=clone(src.layout)
+        record.teamTarget=clone(src.teamTarget)
         return activate(P.current,record)
     end
     return false,"请选择其他方案。"
@@ -263,7 +264,6 @@ function P.Export()
     if adapter.extension then
         local extra,changed=fields(adapter.extension)
         if not extra then return nil,changed end
-        if adapter.class=="HUNTER" and ns.db.explicitFill then changed=true end
         if changed then base="FCC3~"..extra.."~"..base end
     end
     local watch=ns.Watch.export(ns.db)
@@ -301,6 +301,16 @@ local function readFields(body,keys,data)
     end
     return i==#keys
 end
+-- Import-only compatibility. Reject partial, reordered and noncanonical fields.
+local function oldHunterExtension(text)
+    local mode,a,b,x,m=text:match("^fillMode=(%a+):fillArcane=(%d+):fillAimed=(%d+):fillExtra=(%d+):fillMana=(%d+)$")
+    if mode~="off" and mode~="safe" and mode~="smart" then return false end
+    local function valid(raw,lo,hi)
+        local v=#raw<=5 and tonumber(raw)
+        return v and v>=lo and v<=hi and literal(v)==raw
+    end
+    return valid(a,1,40) and valid(b,1,40) and valid(x,0,20) and valid(m,0,10000)
+end
 local function parse(text)
     if type(text)~="string" or #text>8192 then return end
     text=text:match("^%s*(.-)%s*$")
@@ -337,21 +347,25 @@ local function parse(text)
         watch,text=text:match("^FCC4~([^~]+)~(.+)$")
         if not text or not ns.Watch.valid(watch,adapter.class) then return end
     end
-    local explicit=text:sub(1,5)=="FCC3~"
-    if explicit then
+    if text:sub(1,5)=="FCC3~" then
         local extra,inner=text:match("^FCC3~([^~]+)~(.+)$")
-        if not inner or not adapter.extension then return end
-        local keys=adapter.extension
-        -- 1.4.0 mage exports predate both supply preferences. Only accept
-        -- the exact legacy sequence, never a partially truncated new one.
-        if adapter.class=="MAGE" and not extra:find("allFights=",1,true) then
-            keys={}
-            for _,key in ipairs(adapter.extension) do
-                if key=="allFights" or key=="preferRune" then data[key]=ns.defaults[key]
-                else keys[#keys+1]=key end
+        if not inner then return end
+        if adapter.class=="HUNTER" then
+            if not oldHunterExtension(extra) then return end
+        else
+            if not adapter.extension then return end
+            local keys=adapter.extension
+            -- 1.4.0 mage exports predate both supply preferences. Only accept
+            -- the exact legacy sequence, never a partially truncated new one.
+            if adapter.class=="MAGE" and not extra:find("allFights=",1,true) then
+                keys={}
+                for _,key in ipairs(adapter.extension) do
+                    if key=="allFights" or key=="preferRune" then data[key]=ns.defaults[key]
+                    else keys[#keys+1]=key end
+                end
             end
+            if not readFields(extra,keys,data) then return end
         end
-        if not readFields(extra,keys,data) then return end
         text=inner
     else
         for _,key in ipairs(adapter.extension or {}) do data[key]=ns.defaults[key] end
@@ -378,7 +392,6 @@ local function parse(text)
         d.prepAuto=not geometry or auto
         for name,value in pairs(geometry or L.prep) do d[name]=value end
     end
-    if adapter.class=="HUNTER" and explicit then d.explicitFill=true end
     d.display=display
     d.watch=watch
     if display then

@@ -320,6 +320,10 @@ function L.Warn(d,p)
     check(0,0,d.mainSize,d.mainSize)
     for _,b in pairs(p.items) do if b.lane==0 then check(b.x,b.y,b.size,b.size) end end
     for _,r in ipairs(p.lanes) do if r.h>0 then check(r.x,r.y,r.w,r.h) end end
+    if ns.TeamDebuffs then
+        local ok,note=pcall(ns.TeamDebuffs.warning)
+        if ok and note then add(note) end
+    end
     if #notes>0 then return "可能重叠："..table.concat(notes,"、") end
     return "已按配置方案排列。请在预览中核对其他界面的位置。"
 end

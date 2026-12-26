@@ -94,9 +94,6 @@ local function ShotsBlocked(s)
     end
     return any
 end
-local function filler(s)
-    if s.filler and ns.FillerFits(s.filler) then return {key="sniperTwo"} end
-end
 function ns.Rotate(s,memo)
     local m=memo or state
     -- Kept only by the last lines of this function: any other outcome restarts it.
@@ -138,7 +135,7 @@ function ns.Rotate(s,memo)
     if held and facts[held]==nil then facts[held]=Facts(s,held,m) or false end
     local kept=m.hold and m.hold.key
     if kept and facts[kept]==nil then facts[kept]=Facts(s,kept,m) or false end
-    local out=N.Pick(s,m,order,facts,casting,synced,syncing,T,mask,maskStart,maskDuration,filler)
+    local out=N.Pick(s,m,order,facts,casting,synced,syncing,T,mask,maskStart,maskDuration)
     if out then return out end
     if s.ranged==false then return Hidden("调距离") end
     for _,k in ipairs(order) do

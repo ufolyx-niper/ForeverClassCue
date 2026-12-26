@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 select(2,...).RegisterModule("HUNTER","Data",function(...)
 local _, ns = ...
-ns.version = "1.5.4"
+ns.version = "1.6.0"
 -- Rank order is explicit. Spell IDs are facts checked against WoWSims Forever
 -- 00fecd9c spell_data_auto_gen.go; never sort by ID or localized rank text.
 ns.spells = {
@@ -59,12 +59,11 @@ ns.cooldowns=ns.SharedCooldown(ns.spells,{
     {"hawk",6,{"hawk","arcane"},evidence="field"},
     {"immolation",false,{"immolation","explosive"},evidence="shared traps"},
     {"explosive",false,{"explosive","immolation"},evidence="shared traps"},
-    {"sniperTwo",15,{"sniperTwo"},evidence="1310785 separate from 1310786"},
 },{sniper={[1310785]="sniperTwo"}})
 ns.family=ns.cooldowns.family
+-- Only attribute manual casts to their actual rank. No assumed cooldown
+-- duration or proof that the other rank is ready. This key is not an action.
 ns.castTime.sniperTwo=true
--- The ordinary timer is rank 3. Unverified rank 1 stays on the selected
--- timer. A manual rank 2 must not restart the rank 3 timer (or vice versa).
 function ns.TimerKey(key,id)
     if key=="sniper" and id==1310687 then id=ns.known.sniper end
     return ns.cooldowns.key(key,id)
@@ -87,10 +86,7 @@ ns.defaults = {rangeAlert=true,rangeStyle="arrows",rangeSound=false,swingSound=f
     swingBar=true,swingText=true,swingStill=true,swingX=36,swingY=-235,swingWidth=200,swingHeight=7,swingFont=12,
     stingRefreshTime=10,stingOpening=true,stingOpeningHealth=5000,stingSkipElementals=false,auxiliaryLayoutVersion=0}
 -- Stored in tenths of seconds; the UI shows seconds.
-ns.fillKeys={"fillMode","fillArcane","fillAimed","fillExtra","fillMana"}
-ns.defaults.fillMode="off"
-ns.defaults.fillArcane=15;ns.defaults.fillAimed=15;ns.defaults.fillExtra=0;ns.defaults.fillMana=1000
-ns.optionBounds={fillArcane={1,40},fillAimed={1,40},fillExtra={0,20},fillMana={0,10000},mainSize={24,160},burstSize={12,96},burstSpacing={0,40},rowGap={0,80},x={-4000,4000},y={-4000,4000}}
+ns.optionBounds={mainSize={24,160},burstSize={12,96},burstSpacing={0,40},rowGap={0,80},x={-4000,4000},y={-4000,4000}}
 ns.optionBounds.stingX={-4000,4000};ns.optionBounds.stingY={-4000,4000};ns.optionBounds.stingSize={16,128}
 ns.optionBounds.prepX={-4000,4000};ns.optionBounds.prepY={-4000,4000}
 ns.optionBounds.airSize={20,80};ns.optionBounds.prepSize={20,52}

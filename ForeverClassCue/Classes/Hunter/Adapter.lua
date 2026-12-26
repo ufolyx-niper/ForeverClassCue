@@ -113,6 +113,10 @@ local function RecordShotTimer(key,id,now)
     if not timedShots[key] then return end
     local base,gcd=Pair(GetSpellBaseCooldown,id)
     base=Num(base);gcd=Num(gcd)
+    -- Rank two can be the ordinary learned rank before the first out-of-combat scan.
+    if key=="sniperTwo" and id==ns.known.sniper and base and base>=1000 and base<=600000 then
+        ns.ClockBase(key,base/1000)
+    end
     ns.CastDurations(ns.cooldowns,key,id,ns.known,base,now,estimatedEnds,ns.ClockDuration)
     if gcd and gcd>0 and gcd<=2000 and not ns.castTime[key] then estimatedGCD=now+gcd/1000 end
 end
@@ -277,12 +281,6 @@ local function FenceProvisional(key)
 end
 function ns.Sent(unit,targetName,guid,id)
     unit=ns.Clean(unit);targetName=ns.Clean(targetName);guid=ns.Clean(guid);id=ns.Clean(id)
-    if unit=="player" and type(id)=="number" then
-        local k=ns.byID[id]
-        -- The next swing can still spend mana. Keep only the short
-        -- filler budget guard; it does not start the global shot clock.
-        if k and k~="auto" then ns.fillPendingUntil=Now()+.6 end
-    end
     if unit~="player" or type(guid)~="string" or type(id)~="number" then return end
     local key=ns.byID[id]
     if key and key~="auto" and not ns.burstOption[key] and ns.global.byID[id].seconds~=0 then
@@ -733,10 +731,6 @@ function ns.Snapshot(observeSting,periodic)
     s.sting,s.stingEstimated,s.stingRemaining=stingActive,stingEstimated,stingRemaining
     s.markPending=ns.attempts.mark~=nil and now-ns.attempts.mark.at<2
     s.stingQuietReason=ns.StingQuietReason(now)
-    if db.fillMode~="off" and db.mmSniper and s.spec=="mm" and ns.known.sniper==1310786 then
-        local ok,candidate,why=pcall(ns.ReadFiller,s,feigning,manaCost)
-        if ok then s.filler=candidate;s.fillReason=why else s.fillReason="读取二级状态失败" end
-    end
     return s
 end
 local events=CreateFrame("Frame")
@@ -885,8 +879,6 @@ events:SetScript("OnUpdate",ns.ActionCycle({
     sample=function() return ns.Snapshot(true,true) end,
     choose=function(s) return ns.Rotate(s) end,
     present=function(s,out)
-        ns.fillStatus=out.key=="sniperTwo" and "建议二级" or
-            (s.fillReason or (s.filler and "空档过短或主技能优先") or "检查射击专精、三级狙击及开关")
         ns.UpdateUI(s,out,true)
     end,
     observe=function(s,out)

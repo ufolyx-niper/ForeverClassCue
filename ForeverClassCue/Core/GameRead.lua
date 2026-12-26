@@ -563,6 +563,27 @@ function ns.ReadAPI.SupplyItem(id,strict)
 end
 end
 
+-- Presentation only. Do not fall back to tab order when a build is in transition.
+function ns.ReadAPI.teamTree()
+    local id=configID()
+    local groups=ns.Consumables.talents[ns.active]
+    if not id or not groups then return end
+    local points,_,verified=ns.ReadAPI.TalentPoints(groups)
+    if not points or not points.committed or verified~=id then return end
+    local best,tree=0,nil
+    for i,g in ipairs(groups) do
+        local v=points[g]
+        if not v then return end
+        if v>best then best,tree=v,i elseif v==best then tree=nil end
+    end
+    return tree
+end
+function ns.ReadAPI.teamTarget(scope)
+    if scope=="raid" and Call(IsInRaid)~=true then return false end
+    if scope=="group" and Call(IsInGroup)~=true and Call(IsInRaid)~=true then return false end
+    return Call(UnitIsDeadOrGhost,"player")==false and Call(UnitExists,"target")==true
+        and Call(UnitCanAttack,"player","target")==true and Call(UnitIsDeadOrGhost,"target")==false
+end
 function ns.ReadAPI.PrepTree()
     local active=configID()
     if active and C_Traits and C_Traits.ConfigHasStagedChanges and Call(C_Traits.ConfigHasStagedChanges,active)~=false then return end

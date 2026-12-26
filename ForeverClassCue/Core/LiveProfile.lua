@@ -158,6 +158,7 @@ function n.InstallLiveProfile(a)
     function n.ResetLive(layoutOnly)
         if P.Blocked() then return end
         if layoutOnly then n.ResetLiveGeometry() else n.db=n.DefaultProfile() end
+        if n.TeamDebuffs then n.TeamDebuffs.reset(not layoutOnly) end
         apply(n.db);P.Save()
     end
 end

@@ -12,7 +12,6 @@ function ns.Settings(raw)
     if raw.prepPanel==nil and raw.prepCheck==false then out.prepPanel=false end
     if out.rangeStyle~="frame" and out.rangeStyle~="words" then out.rangeStyle="arrows" end
     if out.runeFirst~="dark" then out.runeFirst="demon" end
-    if out.fillMode~="smart" and out.fillMode~="safe" then out.fillMode="off" end
     if not ns.specNames[out.spec] then out.spec="auto" end
     if (raw.targets~=nil and type(raw.targets)~="number")
         or (out.targets~=0 and out.targets~=1 and out.targets~=3 and out.targets~=6) then out.targets=1 end
@@ -75,7 +74,7 @@ function ns.Settings(raw)
     if out.trueshotVisibility~="combat" and out.trueshotVisibility~="rest" then out.trueshotVisibility="both" end
     return out
 end
-local enums={fillMode={"smart","safe","off"},foodKind={"either","agi","crit"},rangeStyle={"arrows","frame","words"},runeFirst={"demon","dark"},spec={"auto","bm","mm","sv"},targets={0,1,3,6},visibility={"always","target","combat"},
+local enums={foodKind={"either","agi","crit"},rangeStyle={"arrows","frame","words"},runeFirst={"demon","dark"},spec={"auto","bm","mm","sv"},targets={0,1,3,6},visibility={"always","target","combat"},
     markReminder={"off","priority","all"},trackingSide={"right","left"},burstDirection={"right","left"}}
 enums.burstVisibility={"always","target","combat"}
 enums.stingVisibility={"target","combat"}
@@ -143,7 +142,7 @@ function ns.SetOption(key,value)
     else ns.db[key]=value end
     ns.resetArmed=false
     if key=="targets" and ns.ResetTargets then ns.singleLock=nil;ns.ResetTargets();if ns.ClearRotation then ns.ClearRotation() end end
-    if key=="mmSniper" or key:match("^fill") then ns.refreshShot=true end
+    if key=="mmSniper" then ns.refreshShot=true end
     if key=="probe" and ns.ResetOpening then ns.ResetOpening() end
     if key=="spec" and ns.ResetTracking then ns.ResetTracking() end
     Refresh();return true
@@ -152,6 +151,7 @@ function ns.ResetLayout()
     if Combat() then return false end
     if ns.Profiles.current then
         if ns.preview then return false end
+        if ns.TeamDebuffs then ns.TeamDebuffs.reset(false) end
         local d=ns.DefaultProfile(ns.db.joint)
         for _,key in ipairs(ns.layoutKeys) do ns.db[key]=d[key] end
         ns.db.prepAuto=d.prepAuto
@@ -176,6 +176,7 @@ function ns.ResetAll()
     if not ns.resetArmed or Combat() then return false end
     ns.singleLock=nil;if ns.ClearRotation then ns.ClearRotation() end
     if ns.preview and ns.EndPreview then ns.EndPreview() end
+    if ns.TeamDebuffs then ns.TeamDebuffs.reset(true) end
     local unified=ns.db.joint
     local probe=ns.db.probe
     ns.db=ns.DefaultProfile(unified);ns.db.probe=probe;ns.resetArmed=false

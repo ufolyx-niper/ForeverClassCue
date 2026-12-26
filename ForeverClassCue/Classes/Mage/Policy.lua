@@ -26,7 +26,7 @@ ns.RegisterModule("MAGE","Policy",function()
     -- Side monitors never affect the basic order or authorize an action.
     function M.area(st,v,x,cfg)
         local mode=x.placement
-        if not mode or x.casting or x.effects.presence then return end
+        if not mode or x.suppressedPlan or x.casting or x.effects.presence then return end
         local function offer(key,where)
             local id=x.book[key]
             local row=x.rows[id]
@@ -83,7 +83,11 @@ ns.RegisterModule("MAGE","Policy",function()
         local dedicated=arcBook and (x.book.Frostbolt or unknown.Frostbolt)
         local q=ns.Forecast.begin(owner,v,arc and x.save and "conserve" or x.role)
         local veto
-        local function offer(key)
+        -- Preserve the original area gate. A filtered wait used to block an
+        -- opportunity, but any later immediate spell would replace that wait.
+        -- This is frame-local and never grants an action or carries an icon.
+        x.suppressedPlan=nil
+        local function offer(key,backup,allowed)
             local id=x.book[key]
             local r=x.rows[id]
             if not r then return "row" end
@@ -110,6 +114,14 @@ ns.RegisterModule("MAGE","Policy",function()
                 if key=="ArcaneBlast" and proof.kind~="next" and not proof.intent and not proof.pending then return "weak" end
                 if v.castPreview and not M.fill[key] then return "budget" end
             end
+            if backup then
+                if direct then
+                    x.suppressedPlan=false
+                elseif x.suppressedPlan~=false and (not proof.bridge or q.memo.lastPick==id) then
+                    x.suppressedPlan=true
+                end
+                if not direct or not allowed then return end
+            end
             ns.Forecast.offer(q,id,direct)
             if key=="ArcaneBlast" and not q.facts[id] then return "skip" end
         end
@@ -121,13 +133,29 @@ ns.RegisterModule("MAGE","Policy",function()
             end
         end
         if first[x.role] then list(first[x.role]) end
-        if dedicated then
-            if not q.winner then offer("Frostbolt") end
+        if arc and x.book.Frostbolt then
+            local row=x.rows[arc]
+            local blocked=row and row.id==arc and (row.oom==true or row.range==false)
+            local fallback=x.save or blocked
+            if x.save and not q.winner then
+                offer("Frostbolt")
+            elseif not q.order[1] then
+                offer("Frostbolt",true,blocked)
+            end
+            if not q.order[1] then
+                offer("FireBlast",true,fallback)
+                if not q.order[1] then offer("IceLance",true,fallback) end
+            end
         else
-            list(common)
+            -- Unknown ranks and genuinely unlearned families retain their own paths.
+            if dedicated then
+                if not q.winner then offer("Frostbolt") end
+            else
+                list(common)
+            end
+            if not q.winner then offer("FireBlast") end
+            if not q.winner then offer("IceLance") end
         end
-        if not q.winner then offer("FireBlast") end
-        if not q.winner then offer("IceLance") end
         local id,advice=ns.Forecast.choose(q)
         if arc or dedicated then
             local pick=M.byID[id or (advice and advice.id)]

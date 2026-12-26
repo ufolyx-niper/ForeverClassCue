@@ -51,7 +51,7 @@ end
 
 -- facts: time to own cooldown, or an unknown duration. The priority list
 -- and the last chance to reject a held candidate belong to the caller.
-function N.Pick(s,m,order,facts,casting,synced,syncing,T,mask,maskStart,maskDuration,filler,veto)
+function N.Pick(s,m,order,facts,casting,synced,syncing,T,mask,maskStart,maskDuration,veto)
     local now=s.now or 0
     s.selectionReason=nil
     -- Hard evidence invalidates a suggestion even during a cast. A
@@ -153,13 +153,6 @@ function N.Pick(s,m,order,facts,casting,synced,syncing,T,mask,maskStart,maskDura
     end
     if out then
         m.last=out
-        -- Replace only a timed grey wait. Never pin a filler or reuse it
-        -- through a lost target, a synchronization fence or a new action.
-        local replacement=out.grey and out.remaining and not syncing and T==0 and filler and filler(s)
-        if replacement then
-            m.hold=nil
-            return replacement
-        end
         if T>0 then m.hold=m.hold or {key=out.key,grey=out.grey==true} else m.hold=nil end
         return out
     end

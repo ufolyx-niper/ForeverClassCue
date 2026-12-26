@@ -57,6 +57,7 @@ boot:SetScript("OnEvent",function(self,event)
         return
     end
     ns.started=started==true
+    if ns.started and ns.TeamDebuffs then pcall(ns.TeamDebuffs.start) end
 end)
 SLASH_FOREVERCLASSCUE1="/fcc"
 SlashCmdList.FOREVERCLASSCUE=function(message)

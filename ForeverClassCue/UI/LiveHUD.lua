@@ -498,6 +498,7 @@ function n.BuildLiveHUD(a,state)
         toolbar:SetScale(math.min(1,UIParent:GetWidth()/456))
         toolbar:SetShown(n.preview==true)
         n.Editor.Refresh();n.RefreshEditControls()
+        if n.TeamDebuffs then n.TeamDebuffs.refresh() end
         n.ApplyPrep()
         n.PaintLive()
     end
@@ -521,10 +522,10 @@ function n.BuildLiveHUD(a,state)
         end
     end
     root:SetScript("OnDragStop",stop)
-    local snapshot
+    local snapshot,resetTeam
     function n.EditLive()
         if n.LayoutLockedByCombat() or n.preview then return end
-        snapshot={}
+        snapshot={};resetTeam=false
         for k,v in pairs(n.db) do snapshot[k]=k=="modules" and L.Copy(v) or v end
         n.preview=true;n.positioning=true;n.db.locked=false
         if n.optionsWindow then n.optionsWindow:Hide() end
@@ -543,6 +544,8 @@ function n.BuildLiveHUD(a,state)
         if not save then n.db=snapshot end
         n.db.locked=true;n.preview=nil;snapshot=nil
         n.PaintLive();n.ApplyUI()
+        if save and resetTeam and n.TeamDebuffs then n.TeamDebuffs.reset(false) end
+        resetTeam=false
         if save then n.Profiles.Save() end
         n.RefreshOptions()
     end
@@ -552,6 +555,7 @@ function n.BuildLiveHUD(a,state)
     toolbar.cancel:SetPoint("LEFT",toolbar.done,"RIGHT",10,0)
     toolbar.reset=S.Button(toolbar,"恢复布局",140,function()
         if n.LayoutLockedByCombat() then return end
+        resetTeam=true
         n.ResetLiveGeometry()
         n.ApplyUI()
     end)

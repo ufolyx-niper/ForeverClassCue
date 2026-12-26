@@ -251,16 +251,6 @@ function F.candidate(q,id,r,power,casting,reserve)
     return false,proof
 end
 
--- A projected opening is bounded by the earliest possible recovery.
--- Unknown observations must not lengthen it. The owner controls queue reads.
-function F.opening(row,now,queued,anchor,minimum)
-    if not row or row.syncing or row.queued or row.unavailable or row.disproved or row.estimated
-        or row.ownActive~=true or row.ownClear~=false or not row.remaining or row.remaining<=0 then return end
-    if row.queued==nil and queued(row.id) then return end
-    if not row.predicted then return row.remaining end
-    if not anchor or anchor<0 or anchor>now or not minimum then return end
-    return math.min(row.remaining,minimum-(now-anchor))
-end
 
 -- Opt-in routes for an observed proc. Default is display only. Even
 -- urgent replacements need current action proof and explicit consent
@@ -359,7 +349,7 @@ function F.select(q)
     end
     N.Begin(s,m,q.base,v.serial)
     local t,mask,start,duration=N.Horizon(s)
-    local pick=N.Pick(s,m,order,facts,{},{},false,t,mask,start,duration,nil,
+    local pick=N.Pick(s,m,order,facts,{},{},false,t,mask,start,duration,
         function(id)return not facts[id] end)
     local id=pick and pick.key
     -- Report a real veto first, then the transition that caused the pick.

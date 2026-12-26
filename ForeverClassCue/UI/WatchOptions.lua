@@ -119,6 +119,7 @@ function n.BuildWatch(pg,add,updates)
     local arrange=false
     n.watchControls=controls
     local function refresh(fn) updates[#updates+1]=fn end
+    if n.TeamDebuffs then pcall(n.TeamDebuffs.entry,pg) end
     local c=pg.section("图标监控")
     local row=c.row(39)
     controls.edit=button(row,12,126,"预览并移动",function()

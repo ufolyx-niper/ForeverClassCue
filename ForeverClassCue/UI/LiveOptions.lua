@@ -180,7 +180,9 @@ function n.BuildLiveSettings(a)
         end
         n.optionsView={pages=pages,nav=tabs,showPage=show,page=function()return selected end}
         selected=1
-        if n.prepOnly then preparation(pages[1]);pages[1].layout();return end
+        if n.prepOnly then
+            if n.TeamDebuffs then pcall(n.TeamDebuffs.entry,pages[1]) end
+            preparation(pages[1]);pages[1].layout();return end
         local c=pages[1].section("显示条件")
         option(c,{key="cueEnabled",label="启用本职业提示"})
         n.DefaultTiming(c,controls,refresh)
@@ -330,6 +332,7 @@ function n.BuildLiveSettings(a)
         selected=1
     end
     function n.RefreshOptions()
+        if n.TeamDebuffs then n.TeamDebuffs.refresh() end
         if not win or not win:IsShown() or n.LayoutLockedByCombat() then return end
         for _,fn in ipairs(refresh) do fn() end
         pages[n.prepOnly and 1 or 2].layout()

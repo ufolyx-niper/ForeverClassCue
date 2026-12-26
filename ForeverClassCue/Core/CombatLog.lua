@@ -3,7 +3,7 @@
 -- numbers enter the ring. The recommendation engine never reads it.
 local _,n=...
 -- Stamped by sync_docs. Metadata may still describe the preceding UI.
-n.version = "1.5.4"
+n.version = "1.6.0"
 local build=" build="..n.version
 local R={}
 n.Record=R
@@ -266,16 +266,7 @@ end
 -- Only fixed tokens go into the file. Never persist API error or player text.
 local scanCodes={ok="ok",plate="plate",idle="idle",scan="scan",notarget="target",
     unengaged="idleEnemy",combat="combat",range="range",threat="threat"}
-local fillCodes={
-    ["已关闭"]="off",["需要射击专精和三级狙击"]="spec",
-    ["战斗或目标条件未满足"]="scene",["移动、施法或等待同步"]="busy",
-    ["主技能没有确认的空档"]="shots",["多重射击没有确认的空档"]="multi",
-    ["空档过短"]="short",["狙击等级待确认"]="rank",
-    ["二级技能编号待确认"]="alias",["二级未确认就绪或不在射程"]="ready",
-    ["当前法力受限"]="hidden",["低于法力门槛"]="mana",
-    ["乱射没有确认的空档"]="volley",["读取二级状态失败"]="error",
-}
-local function hunterDetail(s,o)
+local function hunterDetail(s)
     local mode=n.singleLock and s.targetsManual==1 and "lock" or
         (s.targetsManual==0 and "auto" or s.targetsManual and "manual" or "?")
     local scan=n.targetStatus
@@ -286,16 +277,9 @@ local function hunterDetail(s,o)
         if scan.partial or (scan.unknown or 0)>0 then partial="+"
         elseif scan.valid then partial="-" end
     end
-    local why
-    if o.key=="sniperTwo" then why="chosen"
-    elseif s.fillReason then why=fillCodes[s.fillReason]
-    elseif s.filler then why="defer"
-    elseif s.mmSniper==false or n.db.fillMode=="off" then why="off"
-    elseif s.spec~="mm" then why="spec"
-    elseif not (s.spells and s.spells.sniper and s.spells.sniper.id==1310786) then why="rank" end
     return "aoe="..mode.."/"..count.."/"..integer(s.targets).."/"..source.."/"..partial..
         " t"..integer(s.generation).." p"..integer(s.actionSerial)..
-        " evh="..flag(s.target)..flag(s.playerAlive)..flag(s.moving)..flag(s.casting).." fill="..(why or "?")..(s.selectionReason and " select="..s.selectionReason or "")
+        " evh="..flag(s.target)..flag(s.playerAlive)..flag(s.moving)..flag(s.casting)..(s.selectionReason and " select="..s.selectionReason or "")
 end
 local function spellEvidence(v,k,z)
     return id(k)..":"..flag(z.eligible)..flag(z.rawRange)..flag(z.rawUsable)..flag(z.oom)..
@@ -420,6 +404,6 @@ local function hunter(s,o,why)
         or n.pointSpec and "talent" or "ability"
     a[#a+1]="mode="..(s.spec or "?").."/"..via
     local kind=not o.key and "none" or o.grey and "wait" or o.mask and "next" or "action"
-    view(table.concat(a," "),"out="..kind.."/"..(gates[why] or "?"),hunterDetail(s,o))
+    view(table.concat(a," "),"out="..kind.."/"..(gates[why] or "?"),hunterDetail(s))
 end
 function R.hunter(...)safe(hunter,...)end
