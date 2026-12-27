@@ -16,7 +16,7 @@ function ns.DrawCooldown(frame,key)
     if id and C_Spell and C_Spell.GetSpellCooldownDuration and frame.SetCooldownFromDurationObject then
         local object=SpellAPI("GetSpellCooldownDuration",id,false)
         if object then
-            local ok=pcall(frame.SetCooldownFromDurationObject,frame,object)
+            local ok=ns.Watch.duration(frame,object)
             if ok then return end
         end
     end
@@ -35,8 +35,7 @@ function ns.DrawMainCooldown(frame,key,s,out,preview)
     end
     local function Native(object)
         frame.hcfTimerKind=nil
-        return object~=nil and frame.SetCooldownFromDurationObject~=nil
-            and pcall(frame.SetCooldownFromDurationObject,frame,object)
+        return ns.Watch.duration(frame,object)
     end
     local p=s.spells and s.spells[key]
     if preview then shown=Timer("preview",now,2)

@@ -104,7 +104,7 @@ local function bind(w)
                 fmt:SetBreakpoints({{threshold=0,format="%d",step=1,rounding=Enum.NumericRuleFormatRounding.Down}})
                 options.formatter=fmt
             end)
-            pcall(function() button:SetApplicationCount(text,options) end)
+            pcall(function() ns.Watch.bindAura(button,button.SetApplicationCount,text,options) end)
         end,
     })
     box:SetUnit("player")

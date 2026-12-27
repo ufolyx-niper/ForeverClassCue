@@ -5,6 +5,19 @@ local W={caps={3,6,2,2},groups={"上方","爆发","左侧","右侧"}}
 n.Watch=W
 local L=n.Layout
 
+-- Submission only. Success says nothing about visibility or spell readiness.
+function W.duration(frame,object)
+    if not object or not frame.SetCooldownFromDurationObject then return false end
+    local ok=pcall(frame.SetCooldownFromDurationObject,frame,object)
+    return ok
+end
+
+-- Keep timer, sweep and count independent. The caller owns failure handling.
+function W.bindAura(button,method,widget,...)
+    local ok=pcall(method,button,widget,...)
+    return ok
+end
+
 -- A monitor never issues an action. The class declares spell IDs, minimum
 -- stacks and explicit requests for native, unobservable presentation.
 function W.indicator(rule,effect,id,native)

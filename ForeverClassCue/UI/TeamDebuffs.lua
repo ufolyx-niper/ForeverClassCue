@@ -274,10 +274,10 @@ local function build(cell,key)
             tex:SetAllPoints(button);tex:SetTexCoord(.08,.92,.08,.92)
             button:SetIcon(tex)
             local time=text(button,"BOTTOM",0,1)
-            if pcall(button.SetDurationText,button,time,{}) then cell.timer=time else time:Hide() end
+            if n.Watch.bindAura(button,button.SetDurationText,time,{}) then cell.timer=time else time:Hide() end
             if key=="major" then
                 local count=text(button,"TOPRIGHT",-2,-1)
-                if pcall(button.SetApplicationCount,button,count,{}) then cell.count=count else count:Hide() end
+                if n.Watch.bindAura(button,button.SetApplicationCount,count,{}) then cell.count=count else count:Hide() end
             end
         end})
     assert(slot,"target slot unavailable")

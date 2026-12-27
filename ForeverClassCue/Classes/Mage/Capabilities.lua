@@ -6,7 +6,7 @@ ns.RegisterModule("MAGE","Capabilities",function()
         {key="top1",label="寒冰指",effect="fingers",spell="IceLance",summary="寒冰指触发时高亮冰枪，不改变主位"},
         {key="top2",label="升温",effect="heat",spell="Pyroblast",summary="显示升温层数，三层高亮炎爆"},
         {key="top3",label="飞弹连射",effect="barrage",spell="ArcaneMissiles",summary="连射触发时高亮飞弹，引导时收起"},
-        {key="left",label="奥冲层数",effect="charge",spell="ArcaneBlast",summary="查看奥术冲击的层数和剩余时间"},
+        {key="left",label="奥冲层数",effect="charge",spell="ArcaneBlast",summary="奥冲层数与剩余时间，浅蓝为估时。跟随首页的目标条件时无目标也保留"},
     }
     local names={}
     for _,m in ipairs(M.monitors) do

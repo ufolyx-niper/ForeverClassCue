@@ -167,7 +167,7 @@ ns.RegisterModule("PALADIN", "Live", function()
                     cd:SetAllPoints(button)
                     cd:SetHideCountdownNumbers(false)
                     cd:SetDrawEdge(false);cd:SetDrawBling(false)
-                    button:SetDurationCooldown(cd)
+                    ns.Watch.bindAura(button,button.SetDurationCooldown,cd)
                 end)
             end,
         })

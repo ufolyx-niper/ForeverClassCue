@@ -83,6 +83,11 @@ function n.BuildLiveHUD(a,state)
     for _,k in ipairs({"main","left","right","rake","top1","top2","top3","bottom1","bottom2","bottom3","bottom4"}) do
         cells[k]=icon(root,k)
     end
+    local paintCharge
+    if a.buildCharge then
+        local ok,paint=pcall(a.buildCharge,root,cells.left,state)
+        if ok then paintCharge=paint end
+    end
     local policy=a.capabilities and a.capabilities.parallel
     local side=policy and policy.key
     if side and not cells[side] then cells[side]=icon(root,side) end
@@ -269,7 +274,7 @@ function n.BuildLiveHUD(a,state)
         local obj
         if v.kind=="next" and v.gcdID then obj=n.ReadAPI.SpellAPI("GetSpellCooldownDuration",v.gcdID,false)
         elseif show or (v.kind=="wait" and not v.castWait) then obj=n.ReadAPI.SpellAPI("GetSpellCooldownDuration",v.id,true) end
-        if not (obj and b.cd.SetCooldownFromDurationObject and pcall(b.cd.SetCooldownFromDurationObject,b.cd,obj)) then
+        if not n.Watch.duration(b.cd,obj) then
             b.cd:Clear()
             if v.kind=="next" then
                 b.icon:SetDesaturated(true)
@@ -418,6 +423,7 @@ function n.BuildLiveHUD(a,state)
                 clear(b)
             end
         end
+        if paintCharge then paintCharge(view,timing,visible) end
         closed=not visible
     end
     local toolbar=S.Panel(UIParent,nil,"window")

@@ -40,6 +40,9 @@ function ns.MarkCue(s)
         if left and left>0 and left<=(s.markLead or 5) then return "soon",false end
         return
     end
+    -- No personal record (including an expired one) cannot rule out another
+    -- hunter's Mark. Only the native clip can suppress that estimated reminder.
+    if s.markEstimated and not ns.markHolder then return end
     return "missing",p.burstReady==true and p.range==true and not s.markBackoff and not s.gcd and s.gcdKnown~=false and not s.casting
 end
 function ns.MarkReminderReady(s)

@@ -191,11 +191,17 @@ local function BuildAuraDisplay()
             button:EnableMouseMotion(false)
             local icon = NewIcon(button)
             icon:SetDesaturated(true)
-            local sweep=CreateFrame("Cooldown",nil,button,"CooldownFrameTemplate")
-            sweep:SetAllPoints(button);sweep:SetHideCountdownNumbers(true);sweep.noCooldownCount=true
-            sweep:SetDrawEdge(false);sweep:SetDrawBling(false)
             button:SetIcon(icon)
-            button:SetDurationCooldown(sweep)
+            -- The aura slot and the independent missing-aura clip do not need a sweep.
+            local sweep
+            local ok,bound=pcall(function()
+                sweep=CreateFrame("Cooldown",nil,button,"CooldownFrameTemplate")
+                sweep:SetAllPoints(button);sweep:SetHideCountdownNumbers(true);sweep.noCooldownCount=true
+                sweep:SetDrawEdge(false);sweep:SetDrawBling(false)
+                return ns.Watch.bindAura(button,button.SetDurationCooldown,sweep)
+            end)
+            ns.stingSweepFailed=not (ok and bound)
+            if ns.stingSweepFailed and sweep then sweep:Hide() end
         end,
     })
     assert(slot, "Aura slot unavailable")

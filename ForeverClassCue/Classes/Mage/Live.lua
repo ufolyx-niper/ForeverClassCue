@@ -33,6 +33,9 @@ ns.RegisterModule("MAGE","Live",function()
     end
     function A.resetContext(st,event)
         if event=="PLAYER_DEAD" then st.cycle={zero=true} end
+        if event=="PLAYER_DEAD" or event=="ACTIVE_TALENT_GROUP_CHANGED" or event=="PLAYER_ENTERING_WORLD" then
+            st.blastEmpty,st.blastDeadline,st.blastPaint=nil,nil,nil
+        end
         if event=="PLAYER_REGEN_ENABLED" or event=="PLAYER_DEAD" then
             st.single=nil;forget(st)
         elseif event=="PLAYER_TARGET_CHANGED" or event=="ACTIVE_TALENT_GROUP_CHANGED" then
@@ -221,6 +224,188 @@ ns.RegisterModule("MAGE","Live",function()
         elseif count>=3 and casting then x.save="fourth" end
         x.observed=x.chargeState=="unknown" or settling
     end
+    -- One presentation-only overlay. A protected application count is never a Lua
+    -- decision input. Only the game's text region receives the opaque value.
+    local function public(value)
+        if not issecretvalue(value) then return value end
+    end
+    local function accessible(value)
+        if issecretvalue(value) or type(value)~="table" then return end
+        if not canaccesstable or canaccesstable(value) then return value end
+    end
+    local function includesBlast(info)
+        if not info then return end
+        if public(info.spellID)==400573 or public(info.overrideSpellID)==400573
+            or public(info.linkedSpellID)==400573 or public(info.overrideTooltipSpellID)==400573 then return true end
+        local ids=accessible(info.linkedSpellIDs)
+        if ids then
+            for _,id in ipairs(ids) do if public(id)==400573 then return true end end
+        end
+    end
+    local function identify(row,data)
+        local unit=public(row.auraDataUnit)
+        if unit and unit~="player" then return end
+        local info=accessible(row.cooldownInfo)
+        local id=public(row.cooldownID) or (info and public(info.cooldownID))
+        local own=info and public(info.cooldownID)
+        if own and id~=own then info=nil end
+        local api=C_CooldownViewer
+        local meta
+        if type(id)=="number" and api and api.GetCooldownViewerCooldownInfo then
+            meta=accessible(call(api.GetCooldownViewerCooldownInfo,id))
+            local actual=meta and public(meta.cooldownID)
+            if actual and actual~=id then return end
+        end
+        local cached=data and public(data.spellId)
+        if cached==400573 then return true end
+        if type(cached)=="number" and cached>0 and cached~=1337226 and cached~=400574 then return end
+        return includesBlast(meta) or includesBlast(info)
+    end
+    local function fromPool(viewer,now,expired)
+        viewer=accessible(viewer)
+        local pool=viewer and accessible(viewer.itemFramePool)
+        if not pool or not pool.EnumerateActive then return end
+        local empty
+        for row in pool:EnumerateActive() do
+            if accessible(row) then
+                local raw=row.auraDataCached
+                local data=accessible(raw)
+                if identify(row,data) then
+                    if data then
+                        local finish=public(data.expirationTime)
+                        if type(finish)~="number" or not (finish>0 and finish<math.huge) then finish=nil end
+                        local instance=public(data.auraInstanceID)
+                        local bound=public(row.auraInstanceID)
+                        if finish and finish<=now or expired and expired==instance then
+                            empty=true
+                        elseif not (instance and bound and instance~=bound) then
+                            local count=data.applications
+                            if issecretvalue(count) or type(count)=="number" and count>=1 and count%1==0 then
+                                return data,finish
+                            end
+                        end
+                    elseif not issecretvalue(raw) and raw==nil then empty=true end
+                end
+            end
+        end
+        return nil,nil,empty
+    end
+    function A.buildCharge(root,left,st)
+        local frame=CreateFrame("Frame",nil,root)
+        frame:Hide()
+        frame:EnableMouse(false)
+        frame:SetAllPoints(left)
+        frame:SetFrameLevel(left:GetFrameLevel()+6)
+        local bg=frame:CreateTexture(nil,"BACKGROUND")
+        bg:SetAllPoints(frame)
+        bg:SetTexCoord(.08,.92,.08,.92)
+        bg:SetTexture(ns.ReadAPI.SpellAPI("GetSpellTexture",400574))
+        local function label()
+            local fs=frame:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+            fs:SetShadowColor(0,0,0,1)
+            fs:SetShadowOffset(1,-1)
+            return fs
+        end
+        local count,clock=label(),label()
+        local gold=ns.GoldBorder(frame)
+        local width,scale,priorInstance
+        local function fit()
+            local side=left:GetWidth()
+            if not side or side<=0 then return end
+            local k=frame:GetEffectiveScale()
+            local _,height=ns.ReadAPI.Pair(GetPhysicalScreenSize)
+            local h=UIParent:GetHeight()
+            if type(height)=="number" and height>0 and height<math.huge and h>0 and UIParent:GetEffectiveScale()>0 then
+                k=k*height/h/UIParent:GetEffectiveScale()
+            end
+            if k<=0 then return end
+            if side~=width or k~=scale then
+                local minimum=math.ceil(9/k-1e-7)
+                local a=math.max(minimum,math.floor(side*.34))
+                local b=math.max(minimum,math.floor(side*.44))
+                count:SetFont(count:GetFont(),a,"OUTLINE")
+                clock:SetFont(clock:GetFont(),b,"OUTLINE")
+                count:ClearAllPoints();clock:ClearAllPoints()
+                count:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-1,1)
+                clock:SetPoint("CENTER",frame,"CENTER",0,math.max(.12*side,a+.5*b-side*.5+1))
+                count:SetTextColor(1,.86,.28)
+                ns.SizeGold(gold,side,true)
+                width,scale=side,k
+            end
+            return true
+        end
+        local function clear()
+            st.blastEmpty,st.blastDeadline,priorInstance=nil,nil,nil
+        end
+        local function draw(view,timing,visible)
+            local sample=st.blastPaint
+            st.blastPaint=nil
+            -- LiveHost clears the canvas between a target event and its fresh sample.
+            -- That blank paint carries no new evidence about the player's debuff.
+            if not view and visible and not ns.preview then return end
+            if not sample or sample.view~=view or not visible or ns.preview
+                or not ns.cue or not ns.cue.items.left or ns.Watch.native.left
+                or not ns.Watch.enabled("left",ns.db,ns.Watch.current) then clear();return end
+            local D=ns.Visibility
+            local mode,inherited=D.effective(ns.db,"left")
+            if not (inherited and mode=="target") and not D.open(ns.db,"left",timing) then clear();return end
+            local slot=view.left
+            if slot and (slot.id~=400573 or slot.kind~="present") then clear();return end
+            local now=sample.now
+            local data,ends,empty
+            if not sample.absent and not (slot and slot.stacks) then
+                data,ends,empty=fromPool(BuffIconCooldownViewer,now,sample.expired)
+                if not data then
+                    local alt,finish,miss=fromPool(BuffBarCooldownViewer,now,sample.expired)
+                    data,ends,empty=alt,finish,empty or miss
+                end
+            end
+            local instance=data and public(data.auraInstanceID)
+            if instance and sample.instance and sample.instance~=instance then data,ends,instance=nil,nil,nil end
+            instance=sample.instance or instance
+            if not slot and not data then
+                priorInstance=nil
+                if sample.absent or sample.expired or empty then
+                    -- Retain the first receipt only through the observed cache handoff.
+                    if not st.blastEmpty or not st.blastDeadline or now-st.blastDeadline+18>1 then
+                        st.blastDeadline=nil;st.blastEmpty=true
+                    end
+                else clear() end
+                return
+            end
+            if instance and priorInstance and instance~=priorInstance then st.blastDeadline=nil end
+            priorInstance=instance or priorInstance
+            st.blastEmpty=nil
+            if slot and slot.seconds and slot.seconds>0 then ends=now+slot.seconds end
+            if ends then st.blastDeadline=ends end
+            local deadline=ends or st.blastDeadline
+            if not fit() then return end
+            if slot and slot.stacks then count:SetText(tostring(slot.stacks))
+            elseif data then
+                local value=data.applications
+                if issecretvalue(value) then count:SetText(value)
+                else count:SetText(tostring(value)) end
+            end
+            count:SetShown(data~=nil or slot and slot.stacks~=nil or false)
+            clock:Hide()
+            if deadline and deadline>now then
+                local digits=math.ceil(deadline-now)
+                if digits<=3 then clock:SetTextColor(1,.24,.18)
+                elseif ends then clock:SetTextColor(1,1,1)
+                else clock:SetTextColor(.77,.94,1) end
+                clock:SetText(tostring(digits));clock:Show()
+            end
+            gold:SetShown(ns.Watch.highlight("left",slot and slot.boost))
+            frame:Show()
+            left:Hide()
+        end
+        left.blast={frame=frame,count=count,clock=clock}
+        return function(...)
+            frame:Hide();count:Hide();clock:Hide()
+            if not pcall(draw,...) then clear();frame:Hide();count:Hide();clock:Hide() end
+        end
+    end
+
     function A.create()
         local st={cycle={},bag={},book={},history=ns.EffectHistory()}
         local spec={class="MAGE",capabilities=A.capabilities,ranks=M.events,timers=M.timers,
@@ -231,7 +416,13 @@ ns.RegisterModule("MAGE","Live",function()
         end
         function spec.accept(e)
             local k=M.byID[e.id]
-            if k=="ArcaneBlast" then success(st,e) end
+            if k=="ArcaneBlast" then
+                success(st,e)
+                -- Display-only: observed ranks, first receipt after a known empty slot.
+                if st.blastEmpty and not st.blastDeadline and (e.id==1239697 or e.id==1239699) then
+                    st.blastDeadline=e.now+18
+                end
+            end
             if k=="Flamestrike" then st.groundUntil=e.now+8;st.opened=true end
             if k=="Replenish" or k=="Evocation" then
                 st.bag={untilTime=e.now+.8}
@@ -301,6 +492,14 @@ ns.RegisterModule("MAGE","Live",function()
                 x.native[key]=true
             end
             if key=="charge" then
+                if raw then
+                    if raw.left==0 then x.expiredBlast=raw.instance
+                    else x.blastInstance=raw.instance end
+                end
+                -- Use only the current public count. Keep the planner's history untouched.
+                if why=="unknown" and raw and raw.left==nil and raw.count and raw.count>0 then
+                    x.displayCharge=raw.count
+                end
                 local count=x.effects.charge and x.effects.charge.count
                 x.chargeState=why=="absent" and "none" or (count and (count>=4 and "cap" or "partial")) or "unknown"
             end
@@ -344,7 +543,18 @@ ns.RegisterModule("MAGE","Live",function()
         local out={role=names[x.role]}
         if not x.valid or x.used or x.ticket.frame~=v.frame or x.ticket.target~=v.target then return out end
         x.used=true
+        st.blastPaint=nil
+        if x.role=="arcane" and x.book.ArcaneBlast then
+            st.blastPaint={view=out,now=v.now,absent=x.chargeState=="none",expired=x.expiredBlast,instance=x.blastInstance}
+        end
         ns.Watch.indicators(out,x,M.monitors,st.book)
+        if x.displayCharge then
+            for _,monitor in ipairs(M.monitors) do
+                if monitor.effect=="charge" then
+                    out[monitor.key]=ns.Watch.indicator(monitor,{count=x.displayCharge},st.book[monitor.spell])
+                end
+            end
+        end
         supplies(st,v,x,cfg,out)
         if not cfg.main or not x.enemy then ns.Forecast.reset(st);return out end
         x.flow=v.castIntent and "read" or v.castPreview and "budget"
