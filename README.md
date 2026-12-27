@@ -43,6 +43,8 @@ Basic Mage suggestions and cast previews ignore movement, so you choose when to 
 
 Arcane suggestions follow your Arcane Blast stacks and normally favour Frostbolt at the stack cap. If the game does not provide the stack count, the addon makes a cautious estimate from your own confirmed Arcane Blast casts. A known stack window lasts 18 seconds from the first stack, and later casts do not extend it. If stacks were already in progress and the first one was not seen, the estimate can stay cautious until 18 seconds after your last successful Arcane Blast. It may differ from your actual stacks, is never displayed as a real stack count and is never used to infer mana.
 
+For Arcane Mages, FCC shows Arcane Blast stacks and time on the existing Arcane Blast slot on the left. Gold digits show the current stacks supplied by the game client. When the game's cooldown viewer is available, FCC can also display stacks through that game widget, but this does not let FCC inspect the number. FCC does not make up a stack count when none is supplied. The count can appear without a time and the time can appear without a count. White seconds are read from the game. Pale blue seconds are an estimate that starts with a confirmed first cast and is only available for supported ranks. The estimate runs for 18 seconds from that first cast and later casts do not extend it. If the start is unknown, no estimate is shown. The final three seconds appear in red. Changing or clearing the target does not by itself remove the effect from the player, so the display can remain, although the player's visibility settings still apply. This display does not change spell suggestions.
+
 With Arcane Blast and Frostbolt confirmed and mana conservation inactive, Frostbolt does not replace Arcane Blast when the cost or range of Arcane Blast is unknown or the evidence for waiting is weak. If Arcane Blast is explicitly out of mana or range and there is no Arcane suggestion, only a currently actionable Frostbolt can serve as a backup. The primary suggestion can clear when no supported choice remains. Fourth-cast and four-stack conservation rules are unchanged.
 
 If FCC temporarily cannot confirm the rank of Arcane Blast or Frostbolt for an Arcane Mage, it does not switch to Fireball or regular Arcane Missiles for that reason alone. The main slot may stay empty for a short time if no other spell is suitable. FCC checks the spellbook again once you leave combat and then updates its suggestion. If FCC confirms that you have not yet learned one of the two spells, it continues to follow the levelling order.
@@ -52,6 +54,8 @@ Missile Barrage has its own separate cue and never calls for interrupting a cast
 To edit the Hunter layout, type /fcc and select 外观 > 编辑布局. Hunter uses this menu instead of /fcc edit.
 
 After Rank 3 Sniper Shot is learned, Marksmanship no longer suggests Rank 2 as an extra shot, and obsolete profile options for it are ignored. The highest learned rank and the normal Sniper Shot toggle work as before.
+
+For Hunters, the Serpent Sting icon and its missing effect reminder can still work when only the timer sweep fails to initialize. FCC also handles Hunter's Mark more carefully when the game's own Hunter's Mark display is unavailable and debuff coverage cannot be confirmed. In that case, a missing or expired record of the Hunter's own cast is no longer enough by itself to trigger a missing Hunter's Mark prompt. Other Hunter behaviour is unchanged.
 
 Combat diagnostic recording is on by default and saved locally on your computer. If you turn it off in /fcc, it stays off.
 
@@ -67,7 +71,7 @@ Combat diagnostic recording is on by default and saved locally on your computer.
 
 脱战输入 /fcc，在「监控与布局」或「开怪准备」中找到「目标团队减益（试验）」，进入「设置与预览」。主减甲显示破甲攻击或盗贼破甲。次减甲默认显示精灵之火。选择「分开显示精灵之火与鲁莽诅咒」后，两项各占一格，混合输出共四格。若要测试两者共用一格，取消拆分后开启「测试同格接替」。同格接替仍待实战验证。
 
-每格只显示当前光环的时间与层数，施法者不限。空位不能证明目标缺少该效果。团队减益不会改变技能推荐。图标、层数、倒计时和切怪时的显示仍需在游戏中核对。
+各格显示当前光环的剩余时间，仅主减甲格另显示层数，施法者不限。空位不能证明目标缺少该效果。团队减益不会改变技能推荐。图标、层数、倒计时和切怪时的显示仍需在游戏中核对。
 
 拖动示例图标可移动整排。「恢复默认」后选择「保存」生效。「取消」或进入战斗会撤回本次编辑。自动定位只移动新栏。猎人独立布局的重叠提示在本栏设置中查看。建议先保存或取消再编辑其他布局。位置、大小、间距和缩放跟随本机方案，观察偏好按角色主系保存，不随分享码传递。
 
@@ -92,6 +96,8 @@ Combat diagnostic recording is on by default and saved locally on your computer.
 奥法先看奥术愤怒，再看奥冲。学会奥冲后，奥怒还要等几秒时不会提前占住主位。按键后可短暂显示灰色等待，表示已发出请求，不能据此判断技能已就绪。冷却时间受限时，需等游戏确认就绪。首层奥冲开始计时，持续 18 秒，后续奥冲不续时。四层或正在读第四发时，通常用寒冰箭填充。若当前一发确认免费且满足节能施法等条件，仍可提示奥冲。
 
 奥术冲击和寒冰箭的等级都已确认时，非节蓝阶段不会因奥冲费用、射程未确认或预告依据不足而改推冰箭。只有明确缺蓝或超出奥冲射程、没有合适的奥术提示且当前可以施放寒冰箭时，才用冰箭补位。若没有合格的技能，主位会留空，直到重新确认。读第四发或达到四层时仍按节蓝规则提示。
+
+奥法的奥冲左格用右下角金色数字显示游戏提供的层数。游戏允许时，也可通过原生冷却控件显示层数。层数与剩余时间可分别显示。白色秒数来自游戏，浅蓝色为估时，最后 3 秒均显示红色。部分等级在确认本轮首次施放成功后，从该次起估算 18 秒，后续施放不延长。无法确认起点时不估时。估时结束后，游戏仍提供的有效层数可以继续显示。左格跟随首页的目标条件时，切换或取消目标仍可查看自身奥冲。若为左格单独选择了显示条件，沿用您的选择。左格显示不会改变技能推荐。
 
 战斗中读不到层数时，插件用本人成功施放的奥冲次数安排下一招。若中途开始记录，没有可靠起点，可能保守到末次成功后约 18 秒。漏记或延迟可能使计划与真实层数不同。估算不显示为实际层数，也不用来判断剩余法力。飞弹连射单独提示，无需打断当前读条。
 
@@ -445,14 +451,14 @@ Combat diagnostic recording is on by default and saved locally on your computer.
 
 副本内无法读取目标身份，切换目标后再选回原目标，同样不提醒。即使被标记的目标提前死亡，本场战斗中其余目标在这 2 分钟内也不提醒。
 
-如果客户端不提供减益显示控件，插件按目标分别记录本人施放猎人印记的时间。施放后未满 2 分钟算已有印记，否则按缺失提醒。此前读到过剩余时间的猎人印记，按读到的剩余时间计算。无法读取目标身份时，只记录本次选中该目标期间本人施放的猎人印记。
+插件按目标记录本人施放的猎人印记，记录保留 2 分钟。此前读到过剩余时间时，按读到的时间计算。无法读取目标身份时，仅在本次选中目标期间沿用本人的施放记录。如果游戏的减益显示控件不可用，只有能直接确认目标没有印记时才提示缺失。没有记录或记录到期，都不能证明目标没有其他猎人施放的印记。
 
 ## 其他提醒
 
 在「监控与布局」调整图标，具体触发条件见「职业设置」。
 
 * 爆发提醒：狂暴、急速射击和狂野怒火可分别开启或关闭。可设置技能就绪时发光。
-* 毒蛇钉刺监控：使用独立图标。可设置无需补放时保留灰色图标、需要补放时发光，以及预计存活时间下限（秒）。「无法估算存活时间时参考开怪血量」默认开启，可设置开怪血量下限。开启后，团本首领以及等级显示为骷髅的精英和稀有精英（如十人团本首领），在掉血数据不足以估算存活时间时，也会提醒补放。此时目标血量低于 5% 则不提醒，刚选中目标或刚开怪时除外。无法读取目标最大生命值时，有明确等级的精英和稀有精英仅在开怪时提醒，普通怪不按开怪血量提醒。也可选择跳过元素生物。同时运行旧插件 Serpent Sting Hint 时，内置监控暂停。
+* 毒蛇钉刺监控：使用独立图标。仅计时扫光无法加载时，图标和补放提醒仍可独立工作。可设置无需补放时保留灰色图标、需要补放时发光，以及预计存活时间下限（秒）。「无法估算存活时间时参考开怪血量」默认开启，可设置开怪血量下限。开启后，团本首领以及等级显示为骷髅的精英和稀有精英（如十人团本首领），在掉血数据不足以估算存活时间时，也会提醒补放。此时目标血量低于 5% 则不提醒，刚选中目标或刚开怪时除外。无法读取目标最大生命值时，有明确等级的精英和稀有精英仅在开怪时提醒，普通怪不按开怪血量提醒。也可选择跳过元素生物。同时运行旧插件 Serpent Sting Hint 时，内置监控暂停。
 * 在「补给」分别设置法力药水和符文。默认只在团本首领战提醒，可改为所有战斗。两种符文都可用时，按设置选择恶魔符文或黑暗符文。生命比例默认 80%，可调至 70% 至 100%，同时至少需要 2000 点生命。
 * 强化追踪提醒：提示当前目标所需的追踪。
 * 强击光环提醒：默认开启。已学习强击光环但身上没有该光环时，默认显示发光图标。默认战斗内外提醒，脱战休息时不提醒。可独立开关发光。在统一布局中跟随主技能，在独立布局中可单独拖动。
