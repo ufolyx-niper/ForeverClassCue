@@ -213,8 +213,21 @@ local function draw(b,tex,dim,st,dur,hi)
     b.hl:SetShown(hi==true)
     if dur then
         if b.st~=st or b.dur~=dur then b.cd:SetCooldown(st,dur) end
-    elseif b.dur then b.cd:Clear() end
+    elseif b.dur or b.itemFault==true then b.cd:Clear() end
     b.st,b.dur=st,dur;b:Show()
+end
+-- An interrupted cooldown submission can leave a sweep on the widget even
+-- when the cached times were never written. Clear both before reusing it.
+local function paintItem(b,texture,state,st,dur,high)
+    if not texture then b:Hide();return end
+    local ok=pcall(draw,b,texture,state=="cd",st,dur,high)
+    if ok then b.itemFault=false;return end
+    b:Hide()
+    b.st,b.dur=nil,nil
+    pcall(b.hl.Hide,b.hl)
+    pcall(b.cd.Clear,b.cd)
+    if b.itemFault~=true then n.Record.note("watch","fault") end
+    b.itemFault=true
 end
 local function sampleAspect()
     if aspectState.db~=n.db then forget() end
@@ -293,7 +306,7 @@ local function paint(view,visible,preview,context)
             local state,_,st,dur=W.itemState(id)
             if preview or (state and (not D.rule(k) or D.accepts(n.db,k,state))) then
                 local texture=call(C_Item and C_Item.GetItemIconByID,id) or (preview and 134400)
-                draw(b,texture,state=="cd",st,dur,(preview or state=="ready") and raised(k))
+                paintItem(b,texture,state,st,dur,(preview or state=="ready") and raised(k))
             else b:Hide() end
         else b:Hide() end
     end

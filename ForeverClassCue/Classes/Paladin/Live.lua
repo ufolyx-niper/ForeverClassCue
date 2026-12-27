@@ -144,33 +144,36 @@ ns.RegisterModule("PALADIN", "Live", function()
 
     -- The client owns the protected aura display. Never inspect its children.
     local function createSealBox(w)
-        local box=CreateFrame("AuraContainer",nil,w.anchor,"CustomAuraContainerTemplate")
-        w.box=box
-        box:Hide()
+        w.box=w.box or CreateFrame("AuraContainer",nil,w.anchor,"CustomAuraContainerTemplate")
+        local box=w.box
+        box:Hide();box:ClearAllPoints()
         box:SetPoint("CENTER",w.anchor,"CENTER")
-        box:AddAuraGroup("fcc-seals","HELPFUL",{
-            candidateFilters={includeSpellIDs=sealAuras},maxFrameCount=1,
-            layout={elementWidth=28,elementHeight=28},
-            initializeFrame=function(button)
-                button:SetSize(28,28)
-                button:SetMouseClickEnabled(false)
-                button:EnableMouseMotion(false)
-                local texture=button:CreateTexture(nil,"ARTWORK")
-                texture:SetAllPoints(button)
-                texture:SetTexCoord(.08,.92,.08,.92)
-                button:SetIcon(texture)
-                if w.high then ns.Watch.outline(button) end
-                -- Like hunter Sting, pass the native aura clock to a display
-                -- sink. Failure of the optional sweep must not lose the icon.
-                pcall(function()
-                    local cd=CreateFrame("Cooldown",nil,button,"CooldownFrameTemplate")
-                    cd:SetAllPoints(button)
-                    cd:SetHideCountdownNumbers(false)
-                    cd:SetDrawEdge(false);cd:SetDrawBling(false)
-                    ns.Watch.bindAura(button,button.SetDurationCooldown,cd)
-                end)
-            end,
-        })
+        if not w.added then
+            box:AddAuraGroup("fcc-seals","HELPFUL",{
+                candidateFilters={includeSpellIDs=sealAuras},maxFrameCount=1,
+                layout={elementWidth=28,elementHeight=28},
+                initializeFrame=function(button)
+                    button:SetSize(28,28)
+                    button:SetMouseClickEnabled(false)
+                    button:EnableMouseMotion(false)
+                    local texture=button:CreateTexture(nil,"ARTWORK")
+                    texture:SetAllPoints(button)
+                    texture:SetTexCoord(.08,.92,.08,.92)
+                    button:SetIcon(texture)
+                    if w.high then ns.Watch.outline(button) end
+                    -- Like hunter Sting, pass the native aura clock to a display
+                    -- sink. Failure of the optional sweep must not lose the icon.
+                    pcall(function()
+                        local cd=CreateFrame("Cooldown",nil,button,"CooldownFrameTemplate")
+                        cd:SetAllPoints(button)
+                        cd:SetHideCountdownNumbers(false)
+                        cd:SetDrawEdge(false);cd:SetDrawBling(false)
+                        ns.Watch.bindAura(button,button.SetDurationCooldown,cd)
+                    end)
+                end,
+            })
+            w.added=true
+        end
         box:SetUnit("player")
         w.ready=true
     end
@@ -190,13 +193,13 @@ ns.RegisterModule("PALADIN", "Live", function()
             A.unmount(st)
             st.spare,st.native=st.native,st.spare
         end
-        if not st.native then
-            call(C_AddOns and C_AddOns.LoadAddOn,"Blizzard_AuraContainer")
-            st.native={anchor=anchor,high=high}
-            if not pcall(createSealBox,st.native) then A.unmount(st);return false end
-        end
+        st.native=st.native or {anchor=anchor,high=high}
         local w=st.native
-        if not w.ready or w.anchor~=anchor then return false end
+        if w.anchor~=anchor then return false end
+        if not w.ready then
+            call(C_AddOns and C_AddOns.LoadAddOn,"Blizzard_AuraContainer")
+            if not pcall(createSealBox,w) then A.unmount(st);return false end
+        end
         if st.bound and w.size==size then return true end
         local ok=pcall(function()
             w.box:SetScale(size/28);w.box:SetEnabled(true);w.box:Show()

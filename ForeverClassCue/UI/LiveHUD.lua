@@ -97,19 +97,38 @@ function n.BuildLiveHUD(a,state)
     n.choiceLayers=layers
     -- The client owns both aura containers. Their extent drives clipping
     -- only. No descendant of an aura button is accessed after init.
+    -- Construction progress belongs to the HUD, never to the native aura
+    -- state. Keep each group and each unfinished parent separate across layouts.
+    local gates,parts={},{}
+    local function child(key,parent)
+        local part=parts[key] or {}
+        parts[key]=part
+        part.holder=part.holder or CreateFrame("Frame",nil,parent)
+        part.holder:Hide();part.holder:EnableMouse(false)
+        return part.holder,part
+    end
     local function gate(holder,parent,name,unit,ids,filter,present)
-        local box=CreateFrame("AuraContainer",nil,holder,"CustomAuraContainerTemplate")
+        local g=gates[name] or {}
+        gates[name]=g
+        if g.ready then return g.clip end
+        g.box=g.box or CreateFrame("AuraContainer",nil,holder,"CustomAuraContainerTemplate")
+        local box=g.box
+        box:ClearAllPoints()
         box:SetPoint("TOPLEFT",holder,"TOPLEFT",-1,0)
-        box:AddAuraGroup(name,filter,{
-            candidateFilters={includeSpellIDs=ids},maxFrameCount=1,
-            layout={elementWidth=47,elementHeight=46},
-            initializeFrame=function(button)
-                button:SetSize(47,46);button:SetMouseClickEnabled(false);button:EnableMouseMotion(false)
-            end,
-        })
+        if not g.added then
+            box:AddAuraGroup(name,filter,{
+                candidateFilters={includeSpellIDs=ids},maxFrameCount=1,
+                layout={elementWidth=47,elementHeight=46},
+                initializeFrame=function(button)
+                    button:SetSize(47,46);button:SetMouseClickEnabled(false);button:EnableMouseMotion(false)
+                end,
+            })
+            g.added=true
+        end
         box:SetUnit(unit);box:SetEnabled(true);box:Show()
-        local clip=CreateFrame("Frame",nil,parent,"DisableUntrustedLayoutScriptsTemplate")
-        clip:EnableMouse(false);clip:SetClipsChildren(true)
+        g.clip=g.clip or CreateFrame("Frame",nil,parent,"DisableUntrustedLayoutScriptsTemplate")
+        local clip=g.clip
+        clip:ClearAllPoints();clip:EnableMouse(false);clip:SetClipsChildren(true)
         -- Group width 1 (empty) or 47 (occupied). Boundaries relative
         -- to holder are [0,0]/[0,46] for presence and the reverse for absence.
         if present then
@@ -119,14 +138,16 @@ function n.BuildLiveHUD(a,state)
             clip:SetPoint("TOPLEFT",box,"TOPRIGHT",0,0)
             clip:SetPoint("BOTTOMRIGHT",holder,"BOTTOMRIGHT",0,0)
         end
+        g.ready=true
         return clip
     end
     local function layer(key,ids)
-        local holder=CreateFrame("Frame",nil,choice)
-        holder:Hide();holder:SetAllPoints(choice);holder:EnableMouse(false)
+        local holder,part=child(key,choice)
+        holder:SetAllPoints(choice)
         local clip=gate(holder,holder,"fcc-"..key.."-judgement","player",ids,"HELPFUL|PLAYER",true)
         if key=="upkeep" then clip=gate(holder,clip,"fcc-existing-judgement","target",a.effectFilter,"HARMFUL|PLAYER",false) end
-        local b=icon(clip,side or "conditional")
+        part.cell=part.cell or icon(clip,side or "conditional")
+        local b=part.cell
         if b.gold then n.SizeGold(b.gold,46,true) end
         b:SetAllPoints(holder);b.capacity=12;b.caption:SetWidth(45)
         b.bg:SetColorTexture(.03,.045,.055,1)
@@ -134,34 +155,48 @@ function n.BuildLiveHUD(a,state)
         layers[key]={holder=holder,cell=b}
     end
     local function buildChoice()
-        choice=CreateFrame("Frame",nil,root)
-        choice:EnableMouse(false);choice:Hide()
-        choice:SetFrameLevel((cells[anchor]:GetFrameLevel() or 0)+24)
-        choice:SetPoint("CENTER",cells[anchor],"CENTER");choice:SetSize(46,46)
-        n.choiceRoot=choice
-        pcall(layer,"damage",a.damageFilter)
-        n.maintenanceBound=pcall(layer,"upkeep",a.upkeepFilter)
-        return layers.damage~=nil or layers.upkeep~=nil
+        if not n.choiceRoot then
+            choice=choice or CreateFrame("Frame",nil,root)
+            choice:EnableMouse(false);choice:Hide()
+            choice:SetFrameLevel((cells[anchor]:GetFrameLevel() or 0)+24)
+            choice:ClearAllPoints()
+            choice:SetPoint("CENTER",cells[anchor],"CENTER");choice:SetSize(46,46)
+            n.choiceRoot=choice
+        end
+        if not layers.damage then pcall(layer,"damage",a.damageFilter) end
+        if not layers.upkeep then pcall(layer,"upkeep",a.upkeepFilter) end
+        n.maintenanceBound=layers.upkeep~=nil
+        return layers.damage~=nil or n.maintenanceBound
     end
     -- Presence-only player filters are independent of the action and
     -- class-specific single native slot. Never query native children.
     local procLayers={}
     local function createProc(m)
-        local holder=CreateFrame("Frame",nil,root)
-        holder:Hide();holder:EnableMouse(false);holder:SetSize(46,46)
+        local holder,part=child(m.key,root)
+        holder:SetSize(46,46)
         local clip=gate(holder,holder,"fcc-proc-"..m.key,"player",m.filter,"HELPFUL|PLAYER",true)
-        local b=icon(clip,m.key)
+        part.cell=part.cell or icon(clip,m.key)
+        local b=part.cell
         b:SetAllPoints(holder);b.capacity=12;b.caption:SetWidth(45)
         sizeText(b.caption,12)
         n.SizeGold(b.gold,46,true)
         procLayers[m.key]={holder=holder,cell=b}
     end
-    if a.capabilities and a.capabilities.procs and not n.LayoutLockedByCombat() then
-        pcall(C_AddOns and C_AddOns.LoadAddOn,"Blizzard_AuraContainer")
-        for _,m in ipairs(a.capabilities.procs) do
-            if m.filter then pcall(createProc,m) end
-        end
+    local procs=a.capabilities and a.capabilities.procs
+    if procs then
         n.procLayers=procLayers
+    end
+    local function bindProcs()
+        local loaded=false
+        for _,m in ipairs(procs) do
+            if m.filter and not procLayers[m.key] then
+                if not loaded then
+                    pcall(C_AddOns and C_AddOns.LoadAddOn,"Blizzard_AuraContainer")
+                    loaded=true
+                end
+                pcall(createProc,m)
+            end
+        end
     end
     local nativeKey=a.nativeSlot or "top1"
     if a.mount then
@@ -171,11 +206,12 @@ function n.BuildLiveHUD(a,state)
     -- Same 46-unit crop as the conditional icon, opposite direction.
     -- Keep this separate from choice: it neither reads nor selects a spell.
     local function buildMissing()
-        local holder=CreateFrame("Frame",nil,native)
-        holder:Hide();holder:EnableMouse(false)
+        local holder,part=child("missing",native)
+        holder:ClearAllPoints()
         holder:SetSize(46,46);holder:SetPoint("CENTER",native,"CENTER")
         local clip=gate(holder,holder,"fcc-missing-seal","player",a.sealFilter,"HELPFUL",false)
-        local b=icon(clip,nativeKey)
+        part.cell=part.cell or icon(clip,nativeKey)
+        local b=part.cell
         b:SetAllPoints(holder);b.caption:SetWidth(45)
         if b.gold then n.SizeGold(b.gold,46,true) end
         return {cell=b,holder=holder}
@@ -293,7 +329,10 @@ function n.BuildLiveHUD(a,state)
         if not choice then return end
         if not slot then choice:Hide();return end
         if slot.id~=a.conditionalID then choice:Hide();return end
-        local requested,failed=false,false
+        -- Count only layers the current output actually requested, including
+        -- one that could not be constructed. No candidate still means none.
+        local requested=false
+        local failed=(slot.damage and not layers.damage) or (slot.upkeep and not layers.upkeep)
         for key,layer in pairs(layers) do
             if slot[key] and pcall(showLayer,layer,slot) then
                 requested=true
@@ -447,6 +486,7 @@ function n.BuildLiveHUD(a,state)
         local p=geometry(mask)
         if not p then n.liveLayoutDue=true;return end
         n.liveLayoutDue=nil;n.liveSuspended=nil;n.cue=p
+        if procs and not n.preview then bindProcs() end
         root:SetSize(n.db.mainSize,n.db.mainSize);root:SetScale(p.q)
         root:ClearAllPoints();root:SetPoint("CENTER",UIParent,"CENTER",p.x/p.q,p.y/p.q)
         for key,b in pairs(cells) do
@@ -491,7 +531,7 @@ function n.BuildLiveHUD(a,state)
         end
         n.Watch.place(p)
         if n.attackBar then n.attackBar.layout() end
-        if a.damageFilter and not choice then
+        if a.damageFilter and not n.preview and (not layers.damage or not layers.upkeep) then
             local ok,built=pcall(buildChoice)
             n.nativeChoiceBound=ok and built==true
         end

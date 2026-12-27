@@ -1,4 +1,4 @@
-Forever Class Cue 1.6.1
+Forever Class Cue 1.6.2
 
 目标团队减益（试验）
 
@@ -11,6 +11,8 @@ Forever Class Cue 1.6.1
 拖动示例图标可移动整排。「恢复默认」后选择「保存」生效。「取消」或进入战斗会撤回本次编辑。自动定位只移动新栏。猎人独立布局的重叠提示在本栏设置中查看。建议先保存或取消再编辑其他布局。位置、大小、间距和缩放跟随本机方案，观察偏好按角色主系保存，不随分享码传递。
 
 适用于 WoW Forever（界面版本 16001）。九个职业共用准备栏。猎人、萨满、圣骑士、德鲁伊、法师另有职业循环。战士、盗贼、术士、牧师可用准备提醒和目标团队减益观察。中央图标提示下一招，周围显示需要关注的状态。技能和目标由玩家手动选择。脱战后输入 /fcc 打开简体中文设置。
+
+一个饰品图标绘制失败时，另一个仍可显示。出错的图标会在下次绘制成功时恢复。猎人印记、圣骑士的圣印与条件审判提示、法师的飞弹连射提示若未能初始化，插件会在脱战后的布局更新时重新尝试。已正常工作的提示会保留。
 
 准备栏统一用“进食充分”的奶酪图标提醒补食物。未满 60 级需要击杀经验加成时，图标上显示 5%。满级后按职责和食物偏好检查，悬停可看缺少的类型。图标不指定要吃哪一种食物。
 
@@ -47,6 +49,8 @@ To edit the Hunter layout, type /fcc and select 外观 > 编辑布局. Hunter us
 After Rank 3 Sniper Shot is learned, Marksmanship no longer suggests Rank 2 as an extra shot, and obsolete profile options for it are ignored. The highest learned rank and the normal Sniper Shot toggle work as before.
 
 For Hunters, the Serpent Sting icon and its missing effect reminder can still work when only the timer sweep fails to initialize. FCC also handles Hunter's Mark more carefully when the game's own Hunter's Mark display is unavailable and debuff coverage cannot be confirmed. In that case, a missing or expired record of the Hunter's own cast is no longer enough by itself to trigger a missing Hunter's Mark prompt. Other Hunter behaviour is unchanged.
+
+If one trinket icon fails to draw, the other icon can stay visible, and the failed icon can return on the next successful refresh. Outside combat, the next layout update retries missing game display elements for Hunter's Mark, Paladin seals and conditional Judgement cues, and Missile Barrage for Mages. For Paladins, one part failing does not disable the other working parts. Display recovery does not alter spell priorities or user settings.
 
 Combat diagnostic recording is on by default and saved locally on your computer. If you turn it off in /fcc, it stays off.
 

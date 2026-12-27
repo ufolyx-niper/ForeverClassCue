@@ -95,25 +95,41 @@ end
 -- the target has no Mark. Field 2026-12-14: works in dungeons, where the
 -- addon itself cannot read the target's debuffs.
 local MARK_BASE,MARK_PAD=44,12
+-- Keep unfinished parts private. MarkCue can rely on markHolder only after
+-- the native group, clip and final button attachment have all succeeded.
+local markParts={}
 local function BuildMarkGate(b)
     local template="DisableUntrustedLayoutScriptsTemplate"
     C_AddOns.LoadAddOn("Blizzard_AuraContainer")
-    local holder=CreateFrame("Frame",nil,group,template);holder:SetSize(MARK_BASE,MARK_BASE)
-    local gate=CreateFrame("AuraContainer",nil,holder,"CustomAuraContainerTemplate")
+    local pending=markParts
+    pending.holder=pending.holder or CreateFrame("Frame",nil,group,template)
+    local holder=pending.holder
+    holder:Hide();holder:SetSize(MARK_BASE,MARK_BASE)
+    pending.gate=pending.gate or CreateFrame("AuraContainer",nil,holder,"CustomAuraContainerTemplate")
+    local gate=pending.gate
+    gate:ClearAllPoints()
     gate:SetPoint("TOPLEFT",holder,"TOPLEFT",-MARK_PAD,MARK_PAD)
     local ranks={};for _,id in ipairs(ns.spells.mark) do ranks[id]=true end
     local w,h=MARK_BASE+2*MARK_PAD+1,MARK_BASE+2*MARK_PAD
-    gate:AddAuraGroup("mark-present","HARMFUL",{
-        candidateFilters={includeSpellIDs=ranks},maxFrameCount=1,
-        layout={elementWidth=w,elementHeight=h},
-        initializeFrame=function(button) button:SetSize(w,h);button:SetMouseClickEnabled(false);button:EnableMouseMotion(false) end,
-    })
+    if not pending.added then
+        gate:AddAuraGroup("mark-present","HARMFUL",{
+            candidateFilters={includeSpellIDs=ranks},maxFrameCount=1,
+            layout={elementWidth=w,elementHeight=h},
+            initializeFrame=function(button) button:SetSize(w,h);button:SetMouseClickEnabled(false);button:EnableMouseMotion(false) end,
+        })
+        pending.added=true
+    end
     gate:SetUnit("target");gate:SetEnabled(true)
-    local clip=CreateFrame("Frame",nil,holder,template);clip:SetClipsChildren(true)
+    pending.clip=pending.clip or CreateFrame("Frame",nil,holder,template)
+    local clip=pending.clip
+    clip:ClearAllPoints();clip:SetClipsChildren(true)
     clip:SetPoint("TOPLEFT",gate,"TOPRIGHT",-1,0);clip:SetPoint("BOTTOMRIGHT",holder,"BOTTOMRIGHT",MARK_PAD,-MARK_PAD)
     -- Everything above can fail on an unsupported client; only then is the button moved.
+    pending.moving=true
     b:SetParent(clip);b:ClearAllPoints();b:SetAllPoints(holder)
+    holder:Show()
     ns.markHolder=holder;ns.markGate=gate;ns.markClip=clip
+    ns.markGateFailed=nil;markParts=nil
     return true
 end
 function ns.MarkGateWidth()
@@ -391,8 +407,18 @@ function ns.ApplyUI()
     for i,t in ipairs(ns.jointEdges) do t:SetSize(i<3 and size or 1,i<3 and 1 or size) end
     local font=ns.FitFont(math.max(12,math.min(24,math.floor(size*.29))))
     -- Built once, never under combat lockdown (a login or reload in combat waits for the fight to end).
-    if not ns.markHolder and not ns.markGateFailed and buttons.mark and not ns.LayoutLockedByCombat() then
-        if not pcall(BuildMarkGate,buttons.mark) then ns.markGateFailed=true end
+    if not ns.markHolder and buttons.mark and not ns.LayoutLockedByCombat() then
+        local b=buttons.mark
+        if not pcall(BuildMarkGate,b) then
+            ns.markGateFailed=true
+            if markParts.holder then pcall(markParts.holder.Hide,markParts.holder) end
+            if markParts.gate then pcall(markParts.gate.SetEnabled,markParts.gate,false) end
+            if markParts.moving then
+                pcall(b.SetParent,b,group)
+                pcall(b.ClearAllPoints,b)
+                markParts.moving=nil
+            end
+        end
     end
     local markSide=p and ns.IconSide("mark",ns.db.stingSize) or ns.db.burstSize
     ns.compactMark=p and markSide*(ns.glyphScale or 1)<30

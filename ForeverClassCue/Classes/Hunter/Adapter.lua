@@ -855,7 +855,7 @@ local function Event(_,event,...)
         if not ns.LayoutLockedByCombat() then ns.pointSpec=ns.ReadTree() else ns.scanPending=true end
     elseif event=="SPELLS_CHANGED" or event=="PLAYER_TALENT_UPDATE" or event=="CHARACTER_POINTS_CHANGED"
         or (event=="PLAYER_REGEN_ENABLED" and ns.scanPending) then ns.ScanSpells() end
-    if event=="PLAYER_REGEN_ENABLED" and (ns.db.joint or ns.restoreLayout) and ns.ApplyUI then ns.restoreLayout=nil;ns.ApplyUI() end
+    if event=="PLAYER_REGEN_ENABLED" and (ns.db.joint or ns.restoreLayout or ns.markGateFailed) and ns.ApplyUI then ns.restoreLayout=nil;ns.ApplyUI() end
     if event=="PLAYER_REGEN_ENABLED" and ns.RefreshOptions then ns.RefreshOptions() end
 end
 events:SetScript("OnEvent",function(...)
