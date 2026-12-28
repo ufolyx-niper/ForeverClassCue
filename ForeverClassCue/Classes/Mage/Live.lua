@@ -337,7 +337,26 @@ ns.RegisterModule("MAGE","Live",function()
         local function clear()
             st.blastEmpty,st.blastDeadline,priorInstance=nil,nil,nil
         end
-        local function draw(view,timing,visible)
+        -- Losing a timer label must not consume the original receipt or a valid count.
+        local faded=false
+        local function hideClock()
+            if pcall(clock.Hide,clock) then return true end
+            if not pcall(clock.SetText,clock,"") then
+                faded=true
+                pcall(clock.SetAlpha,clock,0)
+            end
+            return false
+        end
+        local function paintClock(remaining,actual)
+            local digits=math.ceil(remaining)
+            if digits<=3 then clock:SetTextColor(1,.24,.18)
+            elseif actual then clock:SetTextColor(1,1,1)
+            else clock:SetTextColor(.77,.94,1) end
+            clock:SetText(tostring(digits))
+            if faded then clock:SetAlpha(1);faded=false end
+            clock:Show()
+        end
+        local function draw(timerReady,view,timing,visible)
             local sample=st.blastPaint
             st.blastPaint=nil
             -- LiveHost clears the canvas between a target event and its fresh sample.
@@ -386,14 +405,13 @@ ns.RegisterModule("MAGE","Live",function()
                 if issecretvalue(value) then count:SetText(value)
                 else count:SetText(tostring(value)) end
             end
-            count:SetShown(data~=nil or slot and slot.stacks~=nil or false)
-            clock:Hide()
+            local hasCount=data~=nil or slot and slot.stacks~=nil or false
+            count:SetShown(hasCount)
             if deadline and deadline>now then
-                local digits=math.ceil(deadline-now)
-                if digits<=3 then clock:SetTextColor(1,.24,.18)
-                elseif ends then clock:SetTextColor(1,1,1)
-                else clock:SetTextColor(.77,.94,1) end
-                clock:SetText(tostring(digits));clock:Show()
+                if not timerReady or not pcall(paintClock,deadline-now,ends) then
+                    hideClock()
+                    if not hasCount then return end
+                end
             end
             gold:SetShown(ns.Watch.highlight("left",slot and slot.boost))
             frame:Show()
@@ -401,8 +419,9 @@ ns.RegisterModule("MAGE","Live",function()
         end
         left.blast={frame=frame,count=count,clock=clock}
         return function(...)
-            frame:Hide();count:Hide();clock:Hide()
-            if not pcall(draw,...) then clear();frame:Hide();count:Hide();clock:Hide() end
+            frame:Hide();count:Hide()
+            local timerReady=hideClock()
+            if not pcall(draw,timerReady,...) then clear();frame:Hide();count:Hide();hideClock() end
         end
     end
 

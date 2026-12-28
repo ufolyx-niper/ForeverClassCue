@@ -1,15 +1,9 @@
-# Forever Class Cue 1.6.2
+# Forever Class Cue 1.6.3
 
 ## English
 
-- If one trinket icon fails to draw, the other can stay visible and the failed icon can return on the next successful refresh.
-- Outside combat, the next layout update now retries missing game display elements for Hunter's Mark, Paladin seals and conditional Judgement cues, and Missile Barrage for Mages.
-- For Paladins, one part failing no longer disables the other working parts.
-- Spell priorities and user settings are unchanged.
+- For Mages, if the Arcane Blast timer text fails to draw, the current stack count supplied by the game can still appear, and the timer can return on a later successful refresh without restarting its estimate, with no changes to spell suggestions or settings.
 
 ## 简体中文
 
-- 单个饰品图标绘制失败时，不再连带隐藏另一个饰品。绘制恢复后会重新显示当前状态。
-- 猎人印记的显示控件初始化失败后，会在脱战更新布局时重试。无法确认印记状态且原生控件不可用时，仍不提示缺失。
-- 圣骑士的圣印、伤害审判和维护审判提示可分别恢复，已正常工作的部分继续显示。
-- 法师飞弹连射和寒冰指的原生提示可在脱战更新布局时恢复。技能优先级和已有设置保持不变。
+- 法师奥冲倒计时文字显示出错时，仍可显示游戏提供的层数。倒计时恢复后沿用原来的结束时间。技能推荐和设置保持不变。
