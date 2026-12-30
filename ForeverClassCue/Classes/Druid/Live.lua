@@ -25,16 +25,16 @@ local function icon(id,label,kind,count)
     return {id=id,label=label,kind=kind,count=count}
 end
 A.options={
-    {key="strategy",label="职责策略",default="auto",choices={{"auto","自动"},{"cat","猫输出"},
+    {key="strategy",label="职业策略",default="auto",choices={{"auto","自动"},{"cat","猫输出"},
         {"bear","熊坦克"},{"balance","平衡"},{"resto","恢复"}}},
     {key="maintain",label="敌方持续效果",default="boss",choices={{"boss","仅首领"},{"all","所有敌人"},{"off","不维持"}}},
     {key="energy",label="保留能量",default=0,min=0,max=100,step=5},
     {key="rage",label="保留怒气",default=0,min=0,max=100,step=5},
-    {key="mana",label="保留法力百分比",default=0,min=0,max=100,step=5},
+    {key="mana",label="保留法力（%）",default=0,min=0,max=100,step=5},
     {key="hold",label="暂停常规动作",default=false},
     {key="reserveInnervate",label="为团队保留激活",default=true},
     {key="showInnervate",label="自用激活提醒",default=false},
-    {key="lowMana",label="自用激活法力百分比",default=30,min=1,max=100},
+    {key="lowMana",label="自用激活提醒阈值（%）",default=30,min=1,max=100},
     {key="status",label="显示职业状态",default=true},
 }
 A.preview={role="猫输出",top1=icon(768,"猎豹","present"),top2=icon(5221,"能量","present",65),

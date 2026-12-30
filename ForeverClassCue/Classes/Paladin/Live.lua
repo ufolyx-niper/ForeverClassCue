@@ -21,11 +21,11 @@ ns.RegisterModule("PALADIN", "Live", function()
         return {id=id, kind=kind, label=label or labels[P.family[id]], count=count}
     end
     A.options = {
-        {key="strategy",label="策略",default="auto",choices={{"auto","自动"},{"holy","神圣"},
+        {key="strategy",label="职业策略",default="auto",choices={{"auto","自动"},{"holy","神圣"},
             {"prot","防护"},{"ret","惩戒"},{"basic","基础"}}},
         {key="reserveJudgement",label="保留审判",default="auto",choices={
             {"auto","仅防护保留"},{"hold","始终保留"},{"allow","不保留"}}},
-        {key="main",label="主要动作",default=true},
+        {key="main",label="显示主技能提示",default=true},
         {key="execute",label="愤怒之锤",default=true},
         {key="effect",label="目标效果",default=true},
         {key="seal",label="当前圣印",default=true},

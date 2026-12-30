@@ -304,7 +304,7 @@ function P.standalone()
         function ns.FinishLive(save)
             if not prior then return end
             save=save and not ns.LayoutLockedByCombat()
-            ns.StopPrepDrag(save)
+            ns.ManaDisplay.finish(save);ns.StopPrepDrag(save)
             if not save then ns.db.prepX,ns.db.prepY,ns.db.prepAuto,ns.db.prepSize=unpack(prior) end
             prior=nil;ns.preview=nil;ns.db.locked=true;bar:Hide()
             if save then ns.Profiles.Save() end

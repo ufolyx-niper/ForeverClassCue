@@ -202,36 +202,61 @@ function P.Layout(joint)
     return true
 end
 
-local function activate(name,record)
+-- Keep effective choices per character, named profile and confirmed talent slot.
+-- A compact string is immutable, so neither a preview nor a copy can alias it.
+local function overrides(name)
+    return tab(tab(store.manaSlots)[name])
+end
+function P.displayValue(slot,value)
+    if not P.current or not slot then return end
+    local slots=overrides(P.current)
+    if value~=nil then
+        store.manaSlots=tab(store.manaSlots)
+        store.manaSlots[P.current]=slots
+        slots[slot]=value
+    end
+    return slots[slot]
+end
+local function activate(name,record,source,imported)
+    if ns.TeamDebuffs and ns.TeamDebuffs.edit then ns.TeamDebuffs.finish(false) end
+    if source or imported then
+        store.manaSlots=tab(store.manaSlots)
+        store.manaSlots[name]=source and clone(overrides(source)) or nil
+        if record.importCode then
+            store.manaSlots[name]={[ns.ManaDisplay.key]=record.importCode}
+            record.importCode=nil
+        end
+    end
     local d=restore(record)
     d.probe=ns.db.probe
     names[name]=record
     store.selected=name
     P.current=name
-    adapter.apply(d)
+    if adapter.only then ns.db=d;ns.ApplyUI() else adapter.apply(d) end
+    if ns.ManaDisplay.ready then ns.ManaDisplay.reload() end
     if ns.TeamDebuffs then ns.TeamDebuffs.refresh() end
     return true,"当前方案  "..name
 end
-local function create(name,record)
+local function create(name,record,source)
     name=validName(name)
     if not name then return false,"请输入名称，最多 36 字节，不能含竖线或控制字符。" end
     if names[name]~=nil then return false,"名称已存在，请换一个名称。" end
     if #P.List()>=64 then return false,"已达 64 个方案上限。" end
-    return activate(name,record)
+    return activate(name,record,source,true)
 end
 function P.Change(action,source,name)
     if P.Blocked() or not P.Save() then return false,"请先脱战并结束定位或预览。" end
     if action=="new" then return create(name,{}) end
     if type(names[source])~="table" then return false,"请选择来源方案。" end
     if action=="switch" then return activate(source,names[source]) end
-    if action=="copy" then return create(name,clone(names[source])) end
+    if action=="copy" then return create(name,clone(names[source]),source) end
     if action=="replace" and source~=P.current then
         local record=clone(names[P.current])
         local src=names[source]
         record.classes[adapter.class]=clone(tab(src.classes)[adapter.class])
         record.layout=clone(src.layout)
         record.teamTarget=clone(src.teamTarget)
-        return activate(P.current,record)
+        return activate(P.current,record,source)
     end
     return false,"请选择其他方案。"
 end
@@ -254,6 +279,12 @@ local function fields(keys)
 end
 function P.Export()
     if P.Blocked() then return nil end
+    local m=ns.ManaDisplay
+    local code=m.ready and m.export()
+    if adapter.only then
+        if not m.ready then return end
+        return "FCC8~"..(code or "-").."~PREP:"..adapter.class
+    end
     local body,err=fields(adapter.base or adapter.keys)
     if not body then return nil,err end
     local base="FCC1:"..adapter.class..":"..body..":END"
@@ -279,6 +310,7 @@ function P.Export()
         base="FCC7~"..ns.db.supplyMode.."~"..base
     end
     if adapter.class=="HUNTER" and ns.db.allFights then base="FCC7~1~"..base end
+    if code then base="FCC8~"..code.."~"..base end
     if #base<=8192 then return base end
 end
 local function readFields(body,keys,data)
@@ -314,6 +346,19 @@ end
 local function parse(text)
     if type(text)~="string" or #text>8192 then return end
     text=text:match("^%s*(.-)%s*$")
+    local code
+    if adapter.only and text:sub(1,5)~="FCC8~" then return end
+    if text:sub(1,5)=="FCC8~" then
+        local m=ns.ManaDisplay
+        code,text=text:match("^FCC8~([^~]+)~(.+)$")
+        if not text or not m.ready then return end
+        if code=="-" and adapter.only then code=nil
+        elseif not m.decode(code) or m.encode(m.decode(code))~=code or code==m.encode(m.defaults()) then return end
+    end
+    if adapter.only then
+        if text=="PREP:"..adapter.class and ns.ManaDisplay.ready then return {manaCode=code} end
+        return
+    end
     local data={}
     if ns.defaults.supplyMode then
         data.supplyMode="off"
@@ -400,6 +445,7 @@ local function parse(text)
             if display[key.."Look"] and cfg[key].id==0 then return end
         end
     end
+    d.manaCode=code
     d.watchLegacy=not watch and L.Custom(d.modules)
     return d
 end
@@ -407,6 +453,7 @@ function P.Inspect(text)
     if P.Blocked() then return false,"请先脱战并结束定位或预览。" end
     local d=parse(text)
     if not d then return false,"字符串不完整、版本或职业不符，或包含无效设置。" end
+    if adapter.only then return true,"当前职业资源监控设置" end
     return true,adapter.describe(d)
 end
 function P.Import(name,text)
@@ -414,5 +461,11 @@ function P.Import(name,text)
     local d=parse(text)
     if not d then return false,"导入失败，原方案未改动。" end
     if not P.Save() then return false,"尚未完成初始化。" end
-    return create(name,snapshot({},d))
+    local record=adapter.only and clone(names[P.current]) or snapshot({},d)
+    if d.manaCode then
+        ns.ManaDisplay.refreshRole()
+        if not ns.ManaDisplay.key then return false,"请确认天赋后再导入。" end
+        record.importCode=d.manaCode
+    end
+    return create(name,record)
 end

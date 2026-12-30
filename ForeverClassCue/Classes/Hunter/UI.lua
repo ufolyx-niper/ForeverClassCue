@@ -491,6 +491,7 @@ local function AbortDrag()
 end
 function ns.EndPreview()
     -- The first caller may be a secondary event frame. No implicit commit.
+    ns.ManaDisplay.finish(false)
     if ns.RollbackPosition then ns.RollbackPosition() else ns.preview=false end
     AbortDrag()
     if ns.StopStingDrag then ns.StopStingDrag(false) end
@@ -513,6 +514,7 @@ function ns.FinishPreview()
     if ns.StopHawkDrag then ns.StopHawkDrag(true) end
     if ns.StopSwingDrag then ns.StopSwingDrag(true) end
     if not ns.CommitPositionEdit() then ns.EndPreview();return false end
+    ns.ManaDisplay.finish(true)
     ns.EndPreview()
     if ns.cue then ns.ApplyUI() end
     if ns.Profiles.current then ns.Profiles.Save() end

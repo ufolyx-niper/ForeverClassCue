@@ -42,13 +42,18 @@ local function page(win)
         pg.laidOut=true
         local y=10
         for _,card in ipairs(cards) do
-            if card.heading then
+            local any=false
+            for _,it in ipairs(card.rows) do if it.show then any=true end end
+            if card.heading then card.heading:SetShown(any) end
+            card.frame:SetShown(any)
+            if card.heading and any then
                 card.heading:ClearAllPoints()
                 card.heading:SetPoint("TOPLEFT",f.content,"TOPLEFT",14,-y-6)
                 y=y+29
             end
             card.frame:ClearAllPoints()
             card.frame:SetPoint("TOPLEFT",f.content,"TOPLEFT",14,-y)
+            card.y=y
             local h=4
             for _,it in ipairs(card.rows) do
                 it.obj:SetShown(it.show)
@@ -59,7 +64,7 @@ local function page(win)
                 end
             end
             card.frame:SetHeight(h)
-            y=y+h+10
+            if any then y=y+h+10 end
         end
         pg.height=y
         f.content:SetHeight(y+12)
@@ -78,6 +83,7 @@ function n.BuildLiveSettings(a)
     local win,selected
     local tabs,pages,refresh,controls={},{},{},{}
     local function show(i)
+        if selected~=i and n.TeamDebuffs and n.TeamDebuffs.edit then n.TeamDebuffs.finish(false) end
         selected=i;n.liveReset=nil;S.CloseDropdowns()
         for j,pg in ipairs(pages) do
             pg.frame:SetShown(j==i);tabs[j]:SetSelected(i==j)
@@ -150,7 +156,7 @@ function n.BuildLiveSettings(a)
         end)
         controls.prepReset:SetPoint("LEFT",184,0)
         if n.prepOnly then
-            controls.prepDefaults=S.Button(line,"恢复提醒默认",155,function()
+            controls.prepDefaults=S.Button(line,"恢复准备提醒",155,function()
                 if n.LayoutLockedByCombat() or n.preview then return end
                 for _,k in ipairs({"xpFood","prepBar","prepRole","raidFood","raidFlask","raidExtras"}) do
                     n.Visibility.assign(n.db,k,(k=="raidExtras" and "off" or (k=="prepRole" or k=="raidFood") and "auto" or "on"))
@@ -168,12 +174,14 @@ function n.BuildLiveSettings(a)
         win:SetFrameStrata("DIALOG");win:EnableMouse(true);win:SetMovable(true)
         win:RegisterForDrag("LeftButton");win:SetScript("OnDragStart",function(self)self:StartMoving()end)
         win:SetScript("OnDragStop",function(self)self:StopMovingOrSizing();self:SetUserPlaced(false)end)
-        win:SetScript("OnHide",function()S.CloseDropdowns();n.liveReset=nil end)
+        win:SetScript("OnHide",function()S.CloseDropdowns();n.liveReset=nil;if n.TeamDebuffs and n.TeamDebuffs.edit then n.TeamDebuffs.finish(false) end end)
         if UISpecialFrames then table.insert(UISpecialFrames,"ForeverClassCueOptionsWindow") end
         local title=S.Text(win,"Forever Class Cue   /   "..n.layoutSchema.className.."    "..n.version,nil,"GameFontNormal")
         title:SetPoint("TOPLEFT",16,-12)
         S.CloseButton(win,function()win:Hide()end):SetPoint("TOPRIGHT",-4,-2)
-        for i,text in ipairs(n.prepOnly and {"开怪准备"} or n.cuePages) do
+        local lite=n.prepOnly and n.ManaDisplay.supports(n.active)
+        local nav=lite and {"开怪准备","监控与布局","配置方案"} or n.prepOnly and {"开怪准备"} or n.cuePages
+        for i,text in ipairs(nav) do
             pages[i]=page(win)
             tabs[i]=S.NavButton(win,text,124,32,function()show(i)end)
             tabs[i]:SetPoint("TOPLEFT",8,-48-(i-1)*36)
@@ -181,10 +189,22 @@ function n.BuildLiveSettings(a)
         n.optionsView={pages=pages,nav=tabs,showPage=show,page=function()return selected end}
         selected=1
         if n.prepOnly then
-            if n.TeamDebuffs then pcall(n.TeamDebuffs.entry,pages[1]) end
-            preparation(pages[1]);pages[1].layout();return end
+            preparation(pages[1])
+            if lite then
+                n.ManaDisplay.menu(pages[2],refresh)
+                if n.TeamDebuffs then
+                    pcall(n.TeamDebuffs.entry,pages[2])
+                    local go=pages[1].section("目标团队减益（试验）")
+                    S.Button(go.row(40),"监控与布局",145,function()show(2)end):SetPoint("LEFT",12,0)
+                end
+                n.BuildProfiles(pages[3],addNote,refresh)
+            elseif n.TeamDebuffs then pcall(n.TeamDebuffs.entry,pages[1]) end
+            for _,pg in ipairs(pages) do pg.layout() end
+            return
+        end
+        n.ManaDisplay.menu(pages[2],refresh)
         local c=pages[1].section("显示条件")
-        option(c,{key="cueEnabled",label="启用本职业提示"})
+        option(c,{key="cueEnabled",label="职业提示"})
         n.DefaultTiming(c,controls,refresh)
         addNote(c,"主技能使用默认条件。单独调整图标请到「监控与布局」。治疗和已确认的友方任务可在没有敌人时提示。")
         local basics={strategy=true,main=true,single=true,hold=true,status=true}
@@ -261,7 +281,7 @@ function n.BuildLiveSettings(a)
             local card=pages[2].section("攻击计时")
             local expanded=false
             local function details() return expanded end
-            option(card,{key="attackBar",label="显示主手平砍计时条"})
+            option(card,{key="attackBar",label="显示主手攻击计时条"})
             local row=card.row(38)
             local adjust=S.Button(row,"调整",108,function() expanded=not expanded;n.RefreshOptions() end)
             controls.attackDetails=adjust
@@ -305,7 +325,7 @@ function n.BuildLiveSettings(a)
             if n.liveReset==scope then n.liveReset=nil;n.ResetLive(layout)
             else n.liveReset=scope;n.RefreshOptions() end
         end
-        controls.resetLayout=S.Button(row,"恢复布局",170,function()reset(true)end)
+        controls.resetLayout=S.Button(row,"恢复默认布局",170,function()reset(true)end)
         controls.resetLayout:SetPoint("LEFT",12,0)
         addNote(c,"在「监控与布局」点「预览并移动」，拖动标题或主图标移动整组。拖动行手柄分离模块，拖动图标排序或换栏。右键可以调整单项。位置与方向按方案共享。")
         for _,o in ipairs({
@@ -317,17 +337,18 @@ function n.BuildLiveSettings(a)
         local warn=addNote(c,"",nil,"GameFontHighlightSmall",2)
         refresh[#refresh+1]=function()
             warn:SetText(n.cue and (n.Layout.Warn(n.db,n.cue).."\n"..(n.Layout.mergeNote(n.cue) or "")) or "")
-            controls.resetLayout:SetText(n.liveReset=="layout" and "确认恢复布局" or "恢复布局")
+            controls.resetLayout:SetText(n.liveReset=="layout" and "确认恢复默认布局" or "恢复默认布局")
         end
         n.BuildProfiles(pages[5],addNote,refresh)
         n.BuildTrace(pages[6],addNote,refresh)
         c=pages[6].section("提示说明")
         addNote(c,"金色方标为建议动作，蓝色竖标为条件机会。灰色转圈为冷却，其他图标为独立状态。数字为层数或资源，R 表示技能等级。")
         addNote(c,"输入 /fcc status 看当前判断。战斗中重载或切换天赋，需等脱战后恢复。受限时保留已确认状态，不能验证就绪时不催按。")
+        c=pages[5].section("恢复默认")
         addNote(c,"恢复默认会重置当前方案的本职业选项与共享布局。其他职业的专属设置保留。")
-        controls.reset=S.Button(c.row(44),"恢复默认",180,function()reset(false)end)
+        controls.reset=S.Button(c.row(44),"重置职业设置和共享布局",250,function()reset(false)end)
         controls.reset:SetPoint("LEFT",12,0)
-        refresh[#refresh+1]=function()controls.reset:SetText(n.liveReset=="all" and "确认恢复默认" or "恢复默认")end
+        refresh[#refresh+1]=function()controls.reset:SetText(n.liveReset=="all" and "确认重置职业设置和共享布局" or "重置职业设置和共享布局")end
         for _,pg in ipairs(pages) do pg.layout() end
         selected=1
     end
@@ -335,13 +356,13 @@ function n.BuildLiveSettings(a)
         if n.TeamDebuffs then n.TeamDebuffs.refresh() end
         if not win or not win:IsShown() or n.LayoutLockedByCombat() then return end
         for _,fn in ipairs(refresh) do fn() end
-        pages[n.prepOnly and 1 or 2].layout()
-        if not n.prepOnly then pages[3].layout() end
+        for _,pg in ipairs(pages) do pg.layout() end
     end
     S.afterChange=n.RefreshOptions
     function n.OpenOptions()
         if n.LayoutLockedByCombat() then return false end
         if n.preview then n.FinishLive(false) end
+        if n.ManaDisplay.class then n.ManaDisplay.ensure() end
         if not win then build() end
         win:SetScale(math.min(1,(UIParent:GetWidth()-24)/760,(UIParent:GetHeight()-24)/560))
         win:Show();win:Raise();show(selected)

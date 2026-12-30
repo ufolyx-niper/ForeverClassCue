@@ -58,6 +58,9 @@ boot:SetScript("OnEvent",function(self,event)
     end
     ns.started=started==true
     if ns.started and ns.TeamDebuffs then pcall(ns.TeamDebuffs.start) end
+    if ns.started and ns.ManaDisplay.supports(ns.active) then
+        if not pcall(ns.ManaDisplay.start,ns.active) then ns.ManaDisplay.failed=true end
+    end
 end)
 SLASH_FOREVERCLASSCUE1="/fcc"
 SlashCmdList.FOREVERCLASSCUE=function(message)

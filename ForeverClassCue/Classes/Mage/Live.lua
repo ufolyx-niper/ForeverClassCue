@@ -7,19 +7,19 @@ ns.RegisterModule("MAGE","Live",function()
     ns.ClassAdapter=A
     A.options={
         {key="strategy",label="常用法术",default="auto",choices={{"auto","自动"},{"arcane","奥术"},{"fire","火焰"},{"frost","冰霜"},{"frostfire","霜火"}}},
-        {key="main",label="下一招",default=true},
+        {key="main",label="显示主技能提示",default=true},
     }
     local function option(k,label,value,choices,group)
         A.options[#A.options+1]={key=k,label=label,default=value,choices=choices,section=group or "supply",extra=true}
     end
     option("areaMode","群体打法","single",{{"single","单体"},{"auto","自动"},{"far","远程群体"},{"near","近身群体"}},"area")
-    option("areaMin","最少交战目标",3,{{2,"2 个"},{3,"3 个"},{4,"4 个"},{6,"6 个及以上"}},"area")
+    option("areaMin","群体技能最低目标数",3,{{2,"2 个"},{3,"3 个"},{4,"4 个"},{6,"6 个及以上"}},"area")
     option("areaControl","近身时考虑冰锥术和冲击波",false,nil,"area")
     option("bottle","法力药水",true)
     option("gem","法力宝石",true)
     option("runes","恶魔符文和黑暗符文",false)
     option("evo","法力不高于 20% 时提醒唤醒",true)
-    option("gemPrep","副本脱战检查宝石",true)
+    option("gemPrep","副本内脱战检查法力宝石",true)
     option("reserveStone","保留可用治疗石的共享冷却",true)
     option("gemFirst","药水和宝石都可用时先用宝石",false)
     option("preferRune","宝石和符文都可用时先用符文",false)

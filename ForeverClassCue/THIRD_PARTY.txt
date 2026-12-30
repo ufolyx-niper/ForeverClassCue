@@ -227,3 +227,8 @@ https://wuxianwow.com/item/13455
 https://wuxianwow.com/item/250943
 https://wuxianwow.com/item/250937
 https://wuxianwow.com/item/20750
+
+Five Second Rule Forever 1.0.0, Tracker.lua
+Copyright (c) 2026 Leuce
+https://www.curseforge.com/wow/addons/five-second-rule-forever/files/10182141
+MIT License (full notice in Core/Mana.lua)

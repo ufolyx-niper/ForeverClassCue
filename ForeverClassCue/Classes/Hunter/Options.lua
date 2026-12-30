@@ -365,7 +365,8 @@ end
 
 local function buildRotation(pg)
     local cd=pg.section()
-    addToggle(cd,"enabled","启用所有提示（不控制诊断记录）")
+    addToggle(cd,"enabled","职业提示")
+    addNote(cd,"关闭提示不影响诊断记录。")
     ns.DefaultTiming(cd,controls,refreshers)
     addNote(cd,"主技能和射程提示使用默认条件。单独调整图标请到「监控与布局」。")
     addDropdown(cd,"spec","专精")
@@ -376,7 +377,7 @@ local function buildRotation(pg)
     addNote(cd,"关闭时主图标不提示乱射，由您自行判断何时施放。")
     addToggle(cd,"rangeAlert","主图标射程警告")
     addDropdown(cd,"rangeStyle","射程警告样式",false,function() return ns.db.rangeAlert end)
-    addToggle(cd,"rangeSound","战斗中射程异常持续一秒时提示音",false,function() return ns.db.rangeAlert end)
+    addToggle(cd,"rangeSound","战斗中射程异常持续 1 秒时播放提示音",false,function() return ns.db.rangeAlert end)
     addNote(cd,"上箭头或 IN 提示靠近，下箭头或 OUT 提示后退。上下双箭头或 RANGE 表示需要调整距离，方向未确认。")
     addToggle(cd,"cueLabels","显示技能名")
     addToggle(cd,"previewNumbers","显示等待秒数")
@@ -413,7 +414,8 @@ local function buildReminders(pg)
     local markOn=function() return ns.db.markReminder~="off" end
     local scope=addDropdown(cd,"markReminder","提醒范围",false,markOn)
     scope.o.values=function()return {"priority","all"} end
-    addSlider(cd,"markLead","印记到期前提醒，0 为关闭",0,15,"%d 秒",false,markOn)
+    local lead=addSlider(cd,"markLead","印记到期前提醒",0,15,"%d 秒",false,markOn)
+    refreshers[#refreshers+1]=function() if ns.db.markLead==0 then lead.valueText:SetText("关闭") end end
     addToggle(cd,"markOnce","已上印记后，本场战斗切换目标不再提醒",false,markOn)
     addNote(cd,"在「监控与布局」开启印记。将到期时只显示可确认的倒计时，不发光。")
 
@@ -428,10 +430,11 @@ local function buildReminders(pg)
     refreshers[#refreshers+1]=function() controls.stingStatus:SetText(stingStatusText()) end
 
     cd=pg.section("雄鹰计时条")
+    pg.hawkHeading=pg.items[#pg.items-1]
     local hawkOn=function() return ns.db.hawkBars==true end
     addToggle(cd,"hawkBars","显示雄鹰计时条")
-    addSlider(cd,"hawkWidth","长度",80,400,"%d px",true,hawkOn)
-    addSlider(cd,"hawkHeight","粗细",3,40,"%d px",true,hawkOn)
+    addSlider(cd,"hawkWidth","计时条长度",80,400,"%d px",true,hawkOn)
+    addSlider(cd,"hawkHeight","计时条高度",3,40,"%d px",true,hawkOn)
     addSlider(cd,"hawkFont","文字大小",8,24,"%d px",true,hawkOn)
     addNote(cd,"每只雄鹰一条，显示剩余秒数，最多两条。没有雄鹰时隐藏。")
 
@@ -447,13 +450,13 @@ local function buildReminders(pg)
     controls.mainHandLook=melee
     refreshers[#refreshers+1]=melee.Update
     rule(melee,true,editable,"mainHandLook")
-    addToggle(cd,"swingCombat","仅在战斗中显示攻击计时",false,swingOn)
+    addToggle(cd,"swingCombat","仅战斗中显示",false,swingOn)
     addNote(cd,"两条都开时，平射在上，主手平砍在下。主手条在确认挥击后显示，计时结束自动隐藏。")
-    addToggle(cd,"swingText","显示文字",false,swingOn)
+    addToggle(cd,"swingText","显示计时文字",false,swingOn)
     addToggle(cd,"swingStill","平射停步提示",false,rangedOn)
     addToggle(cd,"swingSound","移动延误平射时播放一次提示音",false,function() return rangedOn() and ns.db.swingStill end)
-    addSlider(cd,"swingWidth","长度",80,400,"%d px",true,swingOn)
-    addSlider(cd,"swingHeight","粗细",3,40,"%d px",true,swingOn)
+    addSlider(cd,"swingWidth","计时条长度",80,400,"%d px",true,swingOn)
+    addSlider(cd,"swingHeight","计时条高度",3,40,"%d px",true,swingOn)
     addSlider(cd,"swingFont","文字大小",8,24,"%d px",true,swingOn)
     addNote(cd,"平射条的白线标出停步位置。灰蓝色可移动，黄色需站定，红色表示移动延误，灰色表示尚未射出。提示音只在战斗中播放。")
     addNote(cd,"统一布局中雄鹰条跟随主技能，两条攻击计时一起拖动。粗细小于文字时，文字显示在条的下方。")
@@ -464,7 +467,10 @@ local function buildReminders(pg)
     addToggle(cd,"manaRune","恶魔符文或黑暗符文")
     addDropdown(cd,"runeFirst","两种符文都有时优先",false,runeOn)
     addSlider(cd,"runeHealth","符文最低生命值比例",70,100,"%d%%",false,runeOn)
-    addToggle(cd,"allFights","所有战斗都提醒（关闭时仅团本首领战）",false,function() return ns.db.manaPotion or ns.db.manaRune end)
+    local fights=addToggle(cd,"allFights","所有战斗都提醒",false,function() return ns.db.manaPotion or ns.db.manaRune end)
+    refreshers[#refreshers+1]=function()
+        fights.label:SetText("所有战斗都提醒    ·    补给范围："..(ns.db.allFights and "所有战斗" or "仅团本首领战"))
+    end
 
 end
 
@@ -558,9 +564,11 @@ local function buildAbout(pg)
 
     cd=pg.section()
     addNote(cd,"猎人专项诊断默认关闭。通用记录见本页下方的「本角色战斗记录」。")
-    addToggle(cd,"probe","记录数据可读性、主图标变化、出手顺序、自动射击间隔、雄鹰栏位变化和目标分类，不保存名字")
+    addToggle(cd,"probe","猎人专项记录")
+    addNote(cd,"记录数据可读性、主图标变化、出手顺序、平射间隔、雄鹰位置和目标分类。不保存姓名。")
 
-    cd=pg.section()
+    cd=pages[5].section("恢复默认")
+    addNote(cd,"重置当前方案的猎人设置和共享布局，保留个人诊断开关。")
     local row=cd.row(44)
     controls.reset=S.Button(row,"全部恢复默认",170,function()
         if Combat() then return end
@@ -578,6 +586,7 @@ local function showPage(index,keepArmed)
     S.CloseDropdowns()
     if not keepArmed then ns.resetArmed=false end
     ns.layoutArmed=nil
+    if currentPage~=index and ns.TeamDebuffs and ns.TeamDebuffs.edit then ns.TeamDebuffs.finish(false) end
     currentPage=index
     for i,pg in ipairs(pages) do
         if i==index then
@@ -602,6 +611,7 @@ local function build()
     win:EnableMouse(true);win:SetMovable(true)
     win:SetScript("OnShow",function() ns.resetArmed=false end)
     win:SetScript("OnHide",function()
+        if ns.TeamDebuffs and ns.TeamDebuffs.edit then ns.TeamDebuffs.finish(false) end
         if ns.Editor and ns.positioning then ns.Editor.Refresh() end
         S.CloseDropdowns()
         ns.resetArmed=false;ns.layoutArmed=nil
@@ -644,6 +654,7 @@ local function build()
     win.top,win.title,win.version,win.close=top,title,version,close
 
     local builders={buildRotation,function(pg)
+        ns.ManaDisplay.menu(pg,refreshers)
         local card=pg.section()
         addToggle(card,"cooldowns","启用爆发技能和主动饰品")
 
@@ -681,8 +692,8 @@ end
 function ns.RefreshOptions()
     if ns.TeamDebuffs then ns.TeamDebuffs.refresh() end
     if not win or not ns.db then return end
-    if ns.resetArmed and currentPage~=6 and win:IsShown() then
-        showPage(6,true)      -- armed from outside (/fcc reset): the confirm button must be in view
+    if ns.resetArmed and currentPage~=5 and win:IsShown() then
+        showPage(5,true)      -- armed from outside (/fcc reset): the confirm button must be in view
         return
     end
     for i=1,#refreshers do refreshers[i]() end

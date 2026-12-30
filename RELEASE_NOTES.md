@@ -1,9 +1,13 @@
-# Forever Class Cue 1.6.3
+# Forever Class Cue 1.6.4
 
 ## English
 
-- For Mages, if the Arcane Blast timer text fails to draw, the current stack count supplied by the game can still appear, and the timer can return on a later successful refresh without restarting its estimate, with no changes to spell suggestions or settings.
+- Added an optional estimated five-second countdown after spells spend mana for Mage, Priest, Hunter, Warlock, Shaman, Paladin and Druid. Auto turns it on for healing builds and off for others.
+- Added a Prayer of Mending display for Holy Priests that tracks their own cast with cooldown, optional holder name and the remaining charges and duration when supplied by the game.
+- Added separate combat visibility, size and position settings for both displays in the unified /fcc window, with preview, save and cancel out of combat. Both features are display only.
 
 ## 简体中文
 
-- 法师奥冲倒计时文字显示出错时，仍可显示游戏提供的层数。倒计时恢复后沿用原来的结束时间。技能推荐和设置保持不变。
+- 七个法力职业新增五秒回蓝倒计时。治疗天赋默认开启，其他天赋可在「监控与布局」手动开启。
+- 神圣牧师可查看自己施放的愈合祷言冷却。游戏提供相应信息时，还可查看剩余次数、持续时间和持有者姓名。
+- 九职业设置统一使用 /fcc 主窗口。回蓝条和祷言图标可分别调整显示时机、大小和位置，支持脱战预览、保存和取消。技能推荐保持不变。

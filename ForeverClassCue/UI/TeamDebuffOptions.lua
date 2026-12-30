@@ -2,7 +2,7 @@
 -- Separate edit session: no writes to character layout, rotation or prep while dragging.
 local _,n=...
 local T,S=n.TeamDebuffs,n.Skin
-local panel,preview,warning,handles,controls
+local panel,preview,warning,handles,controls,host,page
 local names={auto="按职业与专精",physical="物理",spell="法术",mixed="混合",custom="自选",
     off="关闭",all="所有敌对目标",group="组队或团队",raid="仅团队"}
 local function point(f,x,y)
@@ -50,20 +50,24 @@ function T.finish(commit)
     stop()
     local v=T.edit
     T.edit=nil
-    preview:Hide();panel:Hide();S.CloseDropdowns()
+    if preview then preview:Hide() end
+    if panel then panel:Hide() end
+    S.CloseDropdowns()
+    if T.home and n.optionsWindow then
+        n.optionsWindow:ClearAllPoints()
+        n.optionsWindow:SetPoint(unpack(T.home))
+        T.home=nil
+    end
     if commit and not n.LayoutLockedByCombat() and not n.preview and T.editKey==T.key
         and T.profile==n.Profiles.current then T.save(v) end
     T.refresh()
+    if page then page.layout() end
+    if T.launch then T.launch:SetText("调整") end
 end
 local function build()
-    panel=S.Panel(UIParent,"ForeverClassCueTeamOptions","window")
-    panel:SetSize(410,504);panel:SetPoint("CENTER",UIParent,"CENTER",-260,0)
-    panel:SetClampedToScreen(true);panel:SetFrameStrata("DIALOG");panel:EnableMouse(true)
-    panel:SetMovable(true);panel:RegisterForDrag("LeftButton")
-    panel:SetScript("OnDragStart",function(f) f:StartMoving() end)
-    panel:SetScript("OnDragStop",function(f) f:StopMovingOrSizing();f:SetUserPlaced(false) end)
+    panel=S.Panel(host,nil,"card")
+    panel:SetSize(410,504);panel:SetPoint("TOPLEFT",host,"TOPLEFT",12,0)
     panel:SetScript("OnHide",function() T.finish(false) end)
-    if UISpecialFrames then table.insert(UISpecialFrames,"ForeverClassCueTeamOptions") end
     T.panel=panel
     preview=CreateFrame("Frame",nil,UIParent);T.preview=preview
     preview:SetMovable(true);preview:EnableMouse(true);preview:RegisterForDrag("LeftButton")
@@ -138,22 +142,40 @@ local function build()
 end
 function T.open()
     if not T.key or n.preview or n.LayoutLockedByCombat() or T.edit then return end
+    if not host or not n.optionsWindow or not n.optionsWindow:IsShown() then
+        if not n.OpenOptions or not n.OpenOptions() then return end
+    end
+    if n.optionsView then
+        local index=n.prepOnly and not n.ManaDisplay.supports(n.active) and 1 or 2
+        if n.optionsView.page()~=index then n.optionsView.showPage(index) end
+    end
+    if not host then return end
     T.edit=T.settings();T.profile=n.Profiles.current;T.editKey=T.key
     if not panel then build() end
-    if n.optionsWindow then n.optionsWindow:Hide() end
+    page.layout();T.launch:SetText("收起")
+    local w=n.optionsWindow
+    if w and w.GetPoint and w:GetPoint(1) then
+        local point,relative,anchor,x,y=w:GetPoint(1)
+        T.home={point,relative or UIParent,anchor or point,x or 0,y or 0}
+        w:ClearAllPoints();w:SetPoint("LEFT",UIParent,"LEFT",12,0)
+    end
     T.root:Hide();T.visible=false
-    panel:SetScale(math.min(1,(UIParent:GetWidth()-24)/410,(UIParent:GetHeight()-24)/504))
+    local scroll=page.scroll or page.frame
+    if page.teamHeading then scroll:SetVerticalScroll(math.max(0,-page.teamHeading.y-5))
+    elseif T.card.y then scroll:SetVerticalScroll(math.max(0,T.card.y-30)) end
+    scroll.UpdateBar()
     panel:Show();render()
 end
 function T.entry(pg)
     local c=pg.section("目标团队减益（试验）")
     local line=c.row(42)
-    T.launch=S.Button(line,"设置与预览",134,function()
+    T.card=c;page=pg
+    if pg.items then pg.teamHeading=pg.items[#pg.items-1] end
+    host=c.row(510,function()return T.edit~=nil end)
+    T.launch=S.Button(line,"调整",134,function()
+        if T.edit then T.finish(false);return end
         if not pcall(T.open) then
-            if preview then preview:Hide() end
-            T.edit=nil
-            if panel then panel:Hide() end
-            T.refresh()
+            T.finish(false)
             print("Forever Class Cue 目标团队减益设置暂不可用。")
         end
     end)

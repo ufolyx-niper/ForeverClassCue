@@ -55,9 +55,9 @@ function ns.BuildProfiles(pg,addNote,refreshers)
     local dest=row(current)
     local name=place("name",S.Input(dest,250,26,"新方案名称",function() confirm=nil;controls.replace:SetText("覆盖当前方案") end),12).eb
     button(dest,"new","新建默认方案",274,132,function() report(P.Change("new",nil,name:GetText())) end)
-    button(dest,"copy","复制来源并切换",416,154,function() report(P.Change("copy",target(),name:GetText())) end)
+    button(dest,"copy","复制所选方案并切换",416,154,function() report(P.Change("copy",target(),name:GetText())) end)
     local transfer=pg.section("分享配置")
-    addNote(transfer,"导出当前职业设置和生效布局。选中后按 Ctrl+C 复制。导入请粘贴字符串，填写新方案名称，再校验并另存。")
+    addNote(transfer,ns.prepOnly and "只分享当前天赋的资源监控设置。导入时保留原准备设置。" or "导出当前职业设置和生效布局。选中后按 Ctrl+C 复制。导入请粘贴字符串，填写新方案名称，再校验并另存。")
     local code=place("code",S.Input(row(transfer),558,28,"粘贴配置字符串",reset),12).eb
     code:SetMaxLetters(8193)
     local actions=row(transfer)
@@ -74,7 +74,7 @@ function ns.BuildProfiles(pg,addNote,refreshers)
         if ok then pending=code:GetText() end
         summary:SetText(msg);S.Paint(summary,ok and S.C.accent or S.C.warn)
     end)
-    button(actions,"import","另存并切换",358,212,function()
+    button(actions,"import","导入为新方案并切换",358,212,function()
         if not pending or code:GetText()~=pending then report(false,"请先校验当前字符串。");return end
         report(P.Import(name:GetText(),pending))
     end)

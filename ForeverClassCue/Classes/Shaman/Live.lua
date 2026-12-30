@@ -6,10 +6,10 @@ local A={}
 ns.ClassAdapter=A
 
 A.options={
-    {key="strategy",label="策略",default="auto",choices={{"auto","自动"},{"basic","基础输出"},
+    {key="strategy",label="职业策略",default="auto",choices={{"auto","自动"},{"basic","基础输出"},
         {"ele","元素"},{"enh","增强"},{"resto","恢复"}}},
-    {key="main",label="主技能",default=true},
-    {key="single",label="锁定单体",default=false},
+    {key="main",label="显示主技能提示",default=true},
+    {key="single",label="固定单体循环",default=false},
     {key="flame",label="维持烈焰震击",default=true},
     {key="interrupt",label="打断机会",default=true},
     {key="reserve",label="保留震击用于打断",default=false},
@@ -18,7 +18,7 @@ A.options={
         {"lightning","闪电之盾"},{"off","关闭"}}},
     {key="stacks",label="漩涡武器层数",default=true},
     {key="tide",label="法力之潮图腾",default="low",choices={{"low","个人低蓝"},{"team","团队预留"},{"off","关闭"}}},
-    {key="limit",label="法潮提示法力百分比",default=70,min=30,max=95,step=1},
+    {key="limit",label="法力之潮提醒阈值（%）",default=70,min=30,max=95,step=1},
     -- Preserve the saved boolean and profile field order. No item recommendations.
     {key="items",label="药水与符文（需消费确认）",default=true},
     {key="burst",label="爆发状态",default=true},

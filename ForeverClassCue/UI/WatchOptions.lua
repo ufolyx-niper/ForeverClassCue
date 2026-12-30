@@ -51,7 +51,7 @@ local function when(row,key,width,x)
     return at(S.Dropdown(row,{w=width,get=function()return D.mode(n.db,key) end,
         set=function(v)D.set(key,v)end,values=function()return D.choices(key) end,
         show=function(v)
-            if v=="follow" then return "和首页一起改（"..times[D.mode(n.db,"default")].."）" end
+            if v=="follow" then return "跟随默认（"..times[D.mode(n.db,"default")].."）" end
             return times[v]
         end}),x)
 end
@@ -65,7 +65,7 @@ function n.MotionSetting(card,controls,updates)
 end
 function n.DefaultTiming(card,controls,updates)
     local r=card.row(40)
-    text(r,12,270,"默认什么时候显示")
+    text(r,12,270,"默认显示条件")
     controls.visibility=when(r,"default",206,368)
     local line=card.row(40)
     local food=S.Toggle(line,"未满 60 级脱战提醒 5% 经验食物",function()
@@ -147,14 +147,14 @@ function n.BuildWatch(pg,add,updates)
         S.CloseDropdowns();arrange=not arrange;n.RefreshOptions()
     end)
     local summary=text(row,151,286,"")
-    controls.home=button(row,444,130,"修改默认时间",function()n.optionsView.showPage(1)end)
+    controls.home=button(row,444,130,"默认显示条件",function()n.optionsView.showPage(1)end)
     refresh(function()
         controls.arrange:SetText(arrange and "返回显示设置" or "排序与大小")
         S.SetEnabled(controls.arrange,n.db.joint)
         if not n.db.joint then arrange=false;controls.arrange:SetText("排序与大小") end
         controls.home:SetShown(not arrange)
         summary:SetText(arrange and "前后调整顺序，点击尺寸重置" or
-                "首页设置  "..times[D.mode(n.db,"default")])
+                "循环页默认值  "..times[D.mode(n.db,"default")])
     end)
     row=c.row(28)
     text(row,12,82,"监控")
@@ -195,7 +195,7 @@ function n.BuildWatch(pg,add,updates)
         u.expand=button(r,493,78,"调整",expand)
         r:EnableMouse(true)
         r:SetScript("OnMouseUp",function(_,which) if which=="LeftButton" and not arrange then expand() end end)
-        local t=field("什么时候显示")
+        local t=field("显示时机")
         if D.fixed[key] then u.scene=text(t,265,136,D.fixed[key])
         else u.when=when(t,key,300,265) end
         local line=field(n.active=="SHAMAN" and key=="bottom1" and "爆发技能显示" or "哪些情况显示")
@@ -204,14 +204,14 @@ function n.BuildWatch(pg,add,updates)
                 values=function()return policy.options end,show=function(v)return looks[v] end,
                 set=function(v)result(D.set(key.."Look",v))end}),265)
         else text(line,265,300,policy.summary) end
-        local g=field("什么时候高亮")
+        local g=field("高亮条件")
         if key=="aspect" then
             local function alert()return D.mode(n.db,"aspectLook")=="alert" end
             u.glow=at(S.Dropdown(g,{w=300,get=function()
                 local v=D.mode(n.db,"aspectGlow")
                 return v=="plain" and 2 or (v=="glow" and not alert() and 3 or 1)
             end,values=function()return alert() and {1,2} or {1,2,3} end,
-            show=function(i)return ({alert() and "提醒时高亮" or "开错时高亮","不高亮","出现就高亮"})[i] end,
+            show=function(i)return ({alert() and "提醒时高亮" or "开错时高亮","不高亮","显示时高亮"})[i] end,
             set=function(i) result(D.set("aspectGlow",({"other","plain","glow"})[i])) end}),265)
             u.limit=text(c.row(44,opened),28,537,"")
         else
@@ -229,9 +229,9 @@ function n.BuildWatch(pg,add,updates)
                 values=function()return {1,3,4,2} end,show=function(v)return W.groups[v] end}),x)
         end
         u.group=group(r,84,489)
-        local loc=field("放在哪里")
+        local loc=field("图标位置")
         u.location=group(loc,300,265)
-        u.restore=button(c.row(36,opened),265,300,"恢复这项的默认提醒",function()
+        u.restore=button(c.row(36,opened),265,300,"恢复本项提醒",function()
             result(D.restoreReminder(key))
         end)
         u.back=button(r,206,50,"前移",function()result(W.shift(key,-1))end)
@@ -304,7 +304,7 @@ function n.BuildWatch(pg,add,updates)
             u.summary:SetText(info);S.Paint(u.summary,on and not why and S.C.text or S.C.dim)
             u.summary:SetShown(not arrange);u.expand:SetShown(not arrange)
             u.expand:SetText(opened() and "收起" or "调整")
-            u.source:SetText(D.fixed[key] and "限定场景" or linked and "随首页变化" or "单独设置")
+            u.source:SetText(D.fixed[key] and "限定场景" or linked and "跟随默认" or "单独设置")
             u.source:SetShown(not arrange)
             u.label:ClearAllPoints();u.label:SetPoint("LEFT",r,"LEFT",12,arrange and 0 or 9)
             local h=arrange and 36 or math.max(58,(u.summary:GetStringHeight() or 0)+14)

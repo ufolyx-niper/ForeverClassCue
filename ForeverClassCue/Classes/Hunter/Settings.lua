@@ -151,6 +151,7 @@ function ns.ResetLayout()
     if Combat() then return false end
     if ns.Profiles.current then
         if ns.preview then return false end
+        ns.ManaDisplay.resetSettings(true)
         if ns.TeamDebuffs then ns.TeamDebuffs.reset(false) end
         local d=ns.DefaultProfile(ns.db.joint)
         for _,key in ipairs(ns.layoutKeys) do ns.db[key]=d[key] end
@@ -176,6 +177,7 @@ function ns.ResetAll()
     if not ns.resetArmed or Combat() then return false end
     ns.singleLock=nil;if ns.ClearRotation then ns.ClearRotation() end
     if ns.preview and ns.EndPreview then ns.EndPreview() end
+    ns.ManaDisplay.resetSettings(false)
     if ns.TeamDebuffs then ns.TeamDebuffs.reset(true) end
     local unified=ns.db.joint
     local probe=ns.db.probe

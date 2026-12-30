@@ -1,10 +1,22 @@
-Forever Class Cue 1.6.3
+Forever Class Cue 1.6.4
+
+五秒回蓝与愈合祷言
+
+脱战输入 /fcc，或从 ESC → 选项 → 插件 → Forever Class Cue 打开设置。进入「监控与布局」，选择「五秒回蓝」旁的「开启」。/fccmana 也能直接进入这一页。
+
+法师、猎人、术士、牧师、萨满、圣骑士和德鲁伊均可使用。自动模式默认对治疗天赋开启，对输出和坦克关闭。未识别天赋时可手动开启。耗蓝施法后显示五段蓝条，每段代表一秒。倒计时为估计值，不能据此判断实际回蓝时刻。默认只在战斗中显示，满蓝时隐藏。
+
+选择「调整」可切换到战斗内外显示、关闭剩余秒数或更改大小。猎人开启雄鹰计时条时共用空行，两行占满时隐藏回蓝条，计时继续。借用空行时大小和位置跟随雄鹰计时条，空间不足时只显示进度。
+
+神圣牧师在「图标监控」中开启「愈合祷言」，可查看自己的祷言冷却。游戏提供相应信息时还会显示剩余次数、持续时间及可选的持有者姓名。冷却结束不代表上一次祷言已消失。两项监控可分别调整显示时机、大小和位置。
+
+脱战选择「预览并移动」，拖动示例后保存位置或取消。进战会撤销未保存的移动。「恢复默认位置」只恢复位置。选择按角色、方案和已确认的天赋槽保存。天赋未确认时暂不保存。分享码带有新增选项时采用 FCC8，导入到同职业当前天赋。牧师、术士分享的是资源监控选项。旧版插件无法读取新格式。
 
 目标团队减益（试验）
 
 默认按职业与专精开启。组队或团队中选中存活、可攻击的敌人时，物理输出看主减甲和次减甲，法系看元素诅咒，混合输出看三组。治疗默认不追踪，混合职业主系未确认时可手选。已有自定义布局也会启用。手动关闭或选择过观察类型的角色保留原选择。
 
-脱战输入 /fcc，在「监控与布局」或「开怪准备」中找到「目标团队减益（试验）」，进入「设置与预览」。主减甲显示破甲攻击或盗贼破甲。次减甲默认显示精灵之火。选择「分开显示精灵之火与鲁莽诅咒」后，两项各占一格，混合输出共四格。若要测试两者共用一格，取消拆分后开启「测试同格接替」。同格接替仍待实战验证。
+脱战输入 /fcc，在「监控与布局」或「开怪准备」中找到「目标团队减益（试验）」，进入「调整」。主减甲显示破甲攻击或盗贼破甲。次减甲默认显示精灵之火。选择「分开显示精灵之火与鲁莽诅咒」后，两项各占一格，混合输出共四格。若要测试两者共用一格，取消拆分后开启「测试同格接替」。同格接替仍待实战验证。
 
 各格显示当前光环的剩余时间，仅主减甲格另显示层数，施法者不限。空位不能证明目标缺少该效果。团队减益不会改变技能推荐。图标、层数、倒计时和切怪时的显示仍需在游戏中核对。
 
@@ -18,6 +30,26 @@ Forever Class Cue 1.6.3
 
 Forever Class Cue suggests the next combat ability for Hunter, Shaman, Paladin, Druid and Mage in WoW Forever. It also tracks buffs, debuffs and cooldowns. All nine classes get food and flask reminders. Experimental group debuff tracking is available to all nine classes.
 
+Opening settings
+Type /fcc out of combat and open 监控与布局. All nine classes use the same settings window.
+
+五秒回蓝 (five-second countdown)
+Available to Mage, Priest, Hunter, Warlock, Shaman, Paladin and Druid. After a spell spends mana, the display shows an estimated five-second countdown.
+- Auto is the default. It turns the display on for healing builds and off for others. You can also set it to on or off manually.
+- The display appears only in combat by default.
+- You can hide it at full mana.
+- You can show the remaining seconds as a number.
+- The five segments show the estimated countdown only. They do not predict mana ticks.
+- For Hunters, the countdown uses free rows in the hawk timers if those timers are enabled.
+
+愈合祷言 (Prayer of Mending)
+Available to Holy Priests. It tracks only your own Prayer of Mending and shows its cooldown. Remaining charges and remaining duration appear when the game supplies them. The holder's name is optional.
+
+Layout
+The two displays have separate settings for combat visibility, size and position. Preview your changes out of combat, then save or cancel them.
+
+Both features are display only.
+
 Type /fcc out of combat to open the settings, which are mainly in Simplified Chinese. If HunterCue Forever is installed, disable it to avoid duplicate cues.
 
 The main icon shows the current suggestion. You choose every target and press every ability yourself. Type /fcc edit out of combat to adjust the layout.
@@ -28,7 +60,7 @@ Some combat information cannot currently be read by addons, so cues may be missi
 
 Only your current class loads. You can select a profile for each character. Characters of different classes can use the same profile and share its position and scale, while class-specific settings and icon order stay separate.
 
-All nine classes can use experimental group debuff tracking for the current living, attackable target. In a party or raid, the default selection follows class and spec, even with a customized layout. Physical specs see major armour reduction (Sunder Armor or Expose Armor) and minor armour reduction (Faerie Fire). Casters see Curse of the Elements and hybrids see all three. Healers start with no tracked groups. Explicit choices are preserved. Faerie Fire and Curse of Recklessness can be split into separate slots, giving four. Same-slot handover testing is opt-in. Grouping controls display, not caster filtering. An empty slot does not prove a debuff is absent. Rotation suggestions are unaffected. Out of combat, enter /fcc, then open 目标团队减益（试验） and 设置与预览.
+All nine classes can use experimental group debuff tracking for the current living, attackable target. In a party or raid, the default selection follows class and spec, even with a customized layout. Physical specs see major armour reduction (Sunder Armor or Expose Armor) and minor armour reduction (Faerie Fire). Casters see Curse of the Elements and hybrids see all three. Healers start with no tracked groups. Explicit choices are preserved. Faerie Fire and Curse of Recklessness can be split into separate slots, giving four. Same-slot handover testing is opt-in. Grouping controls display, not caster filtering. An empty slot does not prove a debuff is absent. Rotation suggestions are unaffected. Out of combat, enter /fcc, then open 目标团队减益（试验） and 调整.
 
 Forever Class Cue shows mana recovery cues for Hunters and Mages. Both classes have potion and rune cues, and Mages also have mana gem and Evocation cues. Potion cues appear on raid bosses by default, and an option extends them to all combat, including levelling. Paladins can replace the mana display with a potion cue or a combined potion and rune cue. Druids have the same option, which applies only in caster or Moonkin form.
 
@@ -121,7 +153,7 @@ Combat diagnostic recording is on by default and saved locally on your computer.
 
 - 中央仍然显示下一招。雄鹰守护开对时不再常驻。已学雄鹰且能确认时，灰色雄鹰和「开鹰」表示没开，其他守护图标和「换鹰」表示需要换回雄鹰。关闭技能名时分别用「!」和「换」区分。开错或没开才提醒，读数受限时可能只能提示开错。进战后图标消失不代表已经开对。战斗中技能书刷新后，守护提醒可能暂停到脱战重新确认。
 - 想一直看到当前守护，脱战输入 /fcc，打开「监控与布局」，点「雄鹰守护」旁的「调整」，将「哪些情况显示」设为「只看当前守护」。同一处可以选择时间、关闭高亮或恢复这项的默认提醒。雄鹰计时条单独控制。
-- 提醒列表会直接显示生效时间。「随首页变化」的行与「循环」页一起变。选一个具体时间后显示「单独设置」，即使和首页时间相同，也不会随首页变化。选择「和首页一起改」恢复联动。
+- 提醒列表会直接显示生效时间。「随首页变化」的行与「循环」页一起变。选一个具体时间后显示「单独设置」，即使和首页时间相同，也不会随首页变化。选择「跟随默认」恢复联动。
 - 毒蛇钉刺仍用灰色图标和转圈。消失且值得补时才高亮。猎人新加的主动饰品默认只在冷却结束时提醒，选「显示冷却计时」可常驻，仍须满足所选时间条件。图标临时收起时其它格保持位置。
 - 升级时保留已有的提醒偏好、布局及输出策略。只想查看守护状态时，在「监控与布局」中选择「只看当前守护」。
 
@@ -141,7 +173,7 @@ Combat diagnostic recording is on by default and saved locally on your computer.
 
 自动选择基础循环
 
-- 德鲁伊的「自动」跟随猫、熊和巨熊形态，形态与资源同步后才提示。手选策略会保留，形态不兼容时收起相关动作。想让它跟着形态走，在 /fcc 的「循环」把职责策略设为「自动」。
+- 德鲁伊的「自动」跟随猫、熊和巨熊形态，形态与资源同步后才提示。手选策略会保留，形态不兼容时收起相关动作。想让它跟着形态走，在 /fcc 的「循环」把职业策略设为「自动」。
 - 增强萨满确认还没学风暴打击时，自动模式对普通非玩家敌人可以用闪电箭补空。站定后可能连续提示，仍受费用、射程和预留限制。原有护盾偏好不变。
 - 圣骑士自行选择圣印。正义之怒不切换天赋策略，愤怒圣印下不会建议用普通输出审判。猎人切换守护不会切换流派。
 - 角色记录会标出选择依据，例如手选、当前形态、天赋或基础回退。不需要额外配置。上述自动选择规则不扩展治疗或群体输出。法师群体设置见「法师群体与补给」。
@@ -175,11 +207,11 @@ Combat diagnostic recording is on by default and saved locally on your computer.
 脱战后输入 /fcc。五个职业使用相同的六页设置。
 
 - **循环**。选择默认显示条件。新方案默认「有敌对目标时」。猎人飞行或无目标时，跟随默认的守护会隐藏。选「仅战斗中」可在脱战时收起跟随默认的提示。治疗职责与已确认的友方任务保留适用提示。
-- **监控与布局**。每个图标可单独开关、选择显示条件和高亮方式。想进战才看守护，在「雄鹰守护」一行点「调整」，选「仅战斗中」和「提醒时高亮」。选择「和首页一起改」可重新使用首页条件。仅限特定场景的项目会直接标明场景。显示条件不改变技能本身的触发要求。
+- **监控与布局**。每个图标可单独开关、选择显示条件和高亮方式。想进战才看守护，在「雄鹰守护」一行点「调整」，选「仅战斗中」和「提醒时高亮」。选择「跟随默认」可重新使用首页条件。仅限特定场景的项目会直接标明场景。显示条件不改变技能本身的触发要求。
 - **职业设置**。调整本职业的提醒范围、触发门槛和计时条。
 - **外观**。调整整体缩放和尺寸。「高亮效果」默认金色旋转，可改成静态金边。下排动效仅在图标内显示。客户端缺少动画模板时使用静态金边。
 - **配置方案**。切换、复制或分享当前方案。新显示设置按职业保存。
-- **诊断**。查看提示说明、记录战斗或恢复默认。
+- **诊断**。查看提示说明和战斗记录。
 
 爆发技能与主动饰品
 
@@ -238,7 +270,7 @@ Combat diagnostic recording is on by default and saved locally on your computer.
 
 - 「循环」可选择策略和默认显示条件。金色方标表示建议动作，蓝色竖标表示条件机会。其余图标是状态或计时，不能只凭图标可见判定技能可按。R 表示等级。
 - 「外观」可调尺寸、间距和整体缩放。进入「监控与布局」，点击「预览并移动」或输入 /fcc edit，拖动中心或标题移动整组，拖动行手柄分离或换行，拖动图标调整顺序，右键打开模块菜单。「保存并锁定」提交，「取消」回退。编辑中进战会取消修改并等脱战后恢复。请先保存再开怪。
-- 「配置方案」可新建、复制、切换、覆盖和导入导出。同名方案共用核心位置、行方向、整体缩放和部分尺寸，开关和图标顺序按职业保存。分享串仅供同职业使用。要分别调整角色，请先复制方案。在「诊断」中可恢复默认。
+- 「配置方案」可新建、复制、切换、覆盖和导入导出。同名方案共用核心位置、行方向、整体缩放和部分尺寸，开关和图标顺序按职业保存。分享串仅供同职业使用。要分别调整角色，请先复制方案。在「配置方案」中可恢复默认。
 - /fcc status 显示当前策略与采样状态。没有足够证据时可能只显示状态或留空。不要用空白推断技能可用。建议记录发生时间、当时天赋或形态、目标类型、施放顺序和状态文字。无需提供账号或完整存档。
 
 各职业使用要点

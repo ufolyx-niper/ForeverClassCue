@@ -3,7 +3,7 @@
 ## Notes: Food and flask reminders and target debuff tracking for nine classes, with rotations for five.
 ## Notes-zhCN: 九职业共用准备及目标团队减益观察（试验）。猎人、萨满、圣骑士、德鲁伊、法师另有循环。输入 /fcc 打开设置。
 ## Author: ufolyx-niper
-## Version: 1.6.3
+## Version: 1.6.4
 ## X-FCC-Channel: release
 ## SavedVariables: ForeverClassCueAccount
 ## SavedVariablesPerCharacter: ForeverClassCueCharacter, FCCHawkState, FCCProbe, FCCSniperProbe, FCCCombatLog
@@ -88,3 +88,6 @@ Classes/Shaman/Book.lua
 Classes/Shaman/Ledger.lua
 Classes/Shaman/Policy.lua
 Classes/Shaman/Live.lua
+Core/Mana.lua
+UI/Prayer.lua
+UI/ResourceDisplay.lua

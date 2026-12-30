@@ -585,11 +585,13 @@ function n.BuildLiveHUD(a,state)
             n.attackBar.cancel()
         end
         n.StopPrepDrag(save)
+        n.ManaDisplay.finish(save)
         n.positioning=nil;stop()
         n.Editor.Close();toolbar:Hide();root:EnableMouse(false)
         if not save then n.db=snapshot end
         n.db.locked=true;n.preview=nil;snapshot=nil
         n.PaintLive();n.ApplyUI()
+        if save and resetTeam then n.ManaDisplay.resetSettings(true) end
         if save and resetTeam and n.TeamDebuffs then n.TeamDebuffs.reset(false) end
         resetTeam=false
         if save then n.Profiles.Save() end
