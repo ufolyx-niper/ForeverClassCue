@@ -10,11 +10,15 @@
 
 Forever Class Cue suggests the next combat ability for Hunter, Shaman, Paladin, Druid and Mage in WoW Forever. It also tracks buffs, debuffs and cooldowns. All nine classes get food and flask reminders. Experimental group debuff tracking is available to all nine classes.
 
+Forever Class Cue provides unified display settings for nine classes in WoW Forever, opened with /fcc out of combat. It can show an estimated five-second countdown after spells spend mana for seven mana-using classes and a tracker for a Holy Priest's own Prayer of Mending.
+
 Type `/fcc` out of combat to open the settings, which are mainly in Simplified Chinese. If HunterCue Forever is installed, disable it to avoid duplicate cues.
 
 ## 简体中文
 
 九个职业都能使用食物和合剂提醒。猎人、萨满、圣骑士、德鲁伊和法师还有战斗提示。中央图标显示下一招，周围显示增益、减益、冷却和触发机会。目标和技能都由您手动选择。九职业均可使用试验中的目标团队减益监控，组队时默认按职业与专精显示。
+
+七个法力职业可在「监控与布局」开启五秒回蓝。神圣牧师还可查看自己施放的愈合祷言。两项提示只用于显示，不改变技能推荐。
 
 脱战后输入 `/fcc` 打开简体中文设置。猎人从「外观」选择「编辑布局」，其他职业可输入 /fcc edit 调整布局。若已安装 HunterCue Forever，请停用旧插件，以免重复提示。
 
